@@ -44,11 +44,38 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
-                key: 'adjustmastervolumewithprofile',
-                label: 'Adjust Master Volume With Profile',
-                description: 'Most BEQ profiles have a Master Volume adjustment. Many lower the MV but some raise it. I recommend this on because the BEQ is created with MV in mind.',
-                type: 'checkbox',
-                defaultValue: true,
+                key: 'mvmode',
+                label: 'BEQ Master Volume Adjustment',
+                description: 'How the BEQ\'s master volume (MV) adjustment is applied to the MiniDSP input gain. Cuts always apply in full; boosts are scaled and capped by the two settings below. Off sends 0 dB.',
+                type: 'select',
+                options: [
+                    { label: 'Cuts + boosts', value: 'cutsandboosts' },
+                    { label: 'Cuts only', value: 'cuts' },
+                    { label: 'Off', value: 'off' }
+                ],
+                defaultValue: 'cutsandboosts',
+                section: 'ezbeq'
+            },
+            {
+                key: 'mvboostscalepercent',
+                label: 'MV Boost Scaling (%)',
+                description: 'Percentage of a positive MV adjustment to apply (0-100). Used in "Cuts + boosts" mode only.',
+                type: 'number',
+                min: 0,
+                max: 100,
+                step: 1,
+                defaultValue: 50,
+                section: 'ezbeq'
+            },
+            {
+                key: 'mvboostcapdb',
+                label: 'MV Boost Cap (dB)',
+                description: 'Maximum boost in dB, applied after the scaling (0-12, 0 = no boosts). Example: +8 dB at 50 % = +4, capped at 3 = +3 dB.',
+                type: 'number',
+                min: 0,
+                max: 12,
+                step: 0.5,
+                defaultValue: 3,
                 section: 'ezbeq'
             },
             {
@@ -101,8 +128,16 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             },
             {
                 key: 'preferredauthor',
-                label: 'BEQ Preferred Author',
-                description: 'A whitelist of authors. Comma separated. Leave blank to use any.',
+                label: 'BEQ Preferred Authors',
+                description: 'Authors in order of preference, comma separated. Other authors are still used when none of these has a BEQ for the title. Leave blank to use any.',
+                type: 'text',
+                placeholder: 'author1, author2',
+                section: 'ezbeq'
+            },
+            {
+                key: 'blacklistauthor',
+                label: 'BEQ Blacklisted Authors',
+                description: 'Authors to never load, comma separated. Wins over Preferred Authors.',
                 type: 'text',
                 placeholder: 'author1, author2',
                 section: 'ezbeq'

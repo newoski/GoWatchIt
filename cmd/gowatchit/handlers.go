@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -100,6 +101,9 @@ func GetConfig(c *gin.Context) {
 		configMap[name] = conf
 	}
 
+	// show the MV mode that is actually in effect (configs saved before the option existed derive it from the legacy toggle)
+	ezbeqConfig.MVMode = ezbeqConfig.EffectiveMVMode()
+
 	c.JSON(http.StatusOK, configMap)
 }
 
@@ -142,6 +146,11 @@ func SaveConfig(c *gin.Context) {
 			return
 		}
 
+		// keep the legacy MV toggle in sync with the MV mode so a rollback to an image without MV modes behaves the same
+		if ez, ok := configStruct.(*models.EZBEQConfig); ok {
+			normalizeEZBEQConfig(ez)
+		}
+
 		// Save the config
 		if err := cfg.SaveConfig(configStruct); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save %s config: %v", name, err)})
@@ -164,4 +173,12 @@ func GetLogs(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, entries)
+}
+
+// normalizeEZBEQConfig resolves the MV mode, keeps the legacy toggle in sync and clamps the boost settings
+func normalizeEZBEQConfig(ez *models.EZBEQConfig) {
+	ez.MVMode = ez.EffectiveMVMode()
+	ez.AdjustMasterVolumeWithProfile = ez.MVMode != models.MVModeOff
+	ez.MVBoostScalePercent = math.Max(0, math.Min(100, ez.MVBoostScalePercent))
+	ez.MVBoostCapDB = math.Max(0, math.Min(12, ez.MVBoostCapDB))
 }

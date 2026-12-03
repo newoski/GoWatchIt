@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 		if err != nil {
 			l.Fatalf("Failed to open database: %v", err)
 		}
+		// every new connection to :memory: is a separate, empty database; parallel tests would
+		// randomly see "no such table" and treat BEQ as disabled. Use a single shared connection.
+		db.SetMaxOpenConns(1)
 
 		// run migrations
 		err = database.RunMigrations(db)

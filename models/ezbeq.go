@@ -4,16 +4,24 @@ type BeqSearchRequest struct {
 	TMDB            string
 	Year            int
 	Codec           CodecName
-	PreferredAuthor string
+	PreferredAuthor string // comma separated priority list, see EZBEQConfig.PreferredAuthor
+	BlacklistAuthor string // comma separated, never loaded
 	Edition         Edition
 	SkipSearch      bool
 	EntryID         string
-	MVAdjust        float64
-	DryrunMode      bool
-	MediaType       MediaType
-	Devices         []string
-	Slots           []int
-	Title           string
+	// MVAdjust is the catalog's master volume adjustment as published by the BEQ author.
+	// When SkipSearch is used (resume), it must hold the already ADJUSTED gain instead,
+	// i.e. BeqClient.CurrentMasterVolume, and is sent as-is without applying the MV rules again.
+	MVAdjust float64
+	// MV rules, see EZBEQConfig
+	MVMode              string
+	MVBoostScalePercent float64
+	MVBoostCapDB        float64
+	DryrunMode          bool
+	MediaType           MediaType
+	Devices             []string
+	Slots               []int
+	Title               string
 }
 
 type BeqCatalog struct {

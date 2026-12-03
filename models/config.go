@@ -1,5 +1,7 @@
 package models
 
+import "strings"
+
 type EZBEQConfig struct {
 	ID                            int64  `json:"-" db:"id"`
 	AdjustMasterVolumeWithProfile bool   `json:"adjustmastervolumewithprofile" db:"adjust_master_volume_with_profile"`
@@ -21,6 +23,51 @@ type EZBEQConfig struct {
 	AVRURL                        string `json:"avrurl" db:"avr_url"`
 	LooseEditionMatching          bool   `json:"looseeditionmatching" db:"loose_edition_matching"`
 	SkipEditionMatching           bool   `json:"skipeditionmatching" db:"skip_edition_matching"`
+
+	// BEQ author ranking. PreferredAuthor (above) is a comma separated priority list: earlier = preferred,
+	// authors not listed are still used as a fallback. BlacklistAuthor is never loaded and wins over PreferredAuthor.
+	BlacklistAuthor string `json:"blacklistauthor" db:"blacklist_author" default:"''"`
+
+	// Master volume (MV) rules applied to the miniDSP input gain.
+	// MVMode is one of MVModeOff, MVModeCutsOnly, MVModeCutsAndBoosts.
+	// Empty means "not set yet" (config from before this option existed); it is then derived from
+	// AdjustMasterVolumeWithProfile so existing configs keep their behaviour.
+	MVMode              string  `json:"mvmode" db:"mv_mode" default:"''"`
+	MVBoostScalePercent float64 `json:"mvboostscalepercent" db:"mv_boost_scale_percent" default:"50"`
+	MVBoostCapDB        float64 `json:"mvboostcapdb" db:"mv_boost_cap_db" default:"3"`
+}
+
+// MV modes for EZBEQConfig.MVMode
+const (
+	MVModeOff           = "off"
+	MVModeCutsOnly      = "cuts"
+	MVModeCutsAndBoosts = "cutsandboosts"
+)
+
+// Defaults for MV boost handling, used for new configs
+const (
+	DefaultMVBoostScalePercent = 50.0
+	DefaultMVBoostCapDB        = 3.0
+)
+
+// EffectiveMVMode resolves MVMode, falling back to the legacy AdjustMasterVolumeWithProfile toggle when unset.
+// Unknown values resolve to cuts only, which can never make the bass louder than the BEQ author intended.
+func (c EZBEQConfig) EffectiveMVMode() string {
+	switch strings.ToLower(strings.TrimSpace(c.MVMode)) {
+	case MVModeOff:
+		return MVModeOff
+	case MVModeCutsOnly:
+		return MVModeCutsOnly
+	case MVModeCutsAndBoosts:
+		return MVModeCutsAndBoosts
+	case "":
+		if c.AdjustMasterVolumeWithProfile {
+			return MVModeCutsAndBoosts
+		}
+		return MVModeOff
+	default:
+		return MVModeCutsOnly
+	}
 }
 
 type HomeAssistantConfig struct {

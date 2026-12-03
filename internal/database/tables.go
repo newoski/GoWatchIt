@@ -80,8 +80,10 @@ func updateTableSchema(db *sql.DB, structType interface{}) error {
 
 		if _, exists := existingColumns[dbTag]; !exists {
 			// Add new column
-			alterSQL := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s;",
-				tableName, dbTag, getSQLType(field.Type))
+			// columns added to an existing table get their default so existing rows load with a sane value
+			// (a NULL would fail to scan into the struct and break loading the whole config)
+			alterSQL := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s%s;",
+				tableName, dbTag, getSQLType(field.Type), getSQLDefault(field))
 			_, err := db.Exec(alterSQL)
 			if err != nil {
 				return fmt.Errorf("failed to add column %s to %s: %v", dbTag, tableName, err)
@@ -148,7 +150,7 @@ func generateTableSQL(structType interface{}) string {
 			continue
 		}
 
-		columnDef := fmt.Sprintf("%s %s", dbTag, getSQLType(field.Type))
+		columnDef := fmt.Sprintf("%s %s%s", dbTag, getSQLType(field.Type), getSQLDefault(field))
 
 		if dbTag == "id" {
 			primaryKey = fmt.Sprintf("PRIMARY KEY (%s)", dbTag)
@@ -195,6 +197,15 @@ func generateIndexSQL(structType interface{}) string {
 	}
 
 	return strings.Join(indices, "\n")
+}
+
+// getSQLDefault returns a " DEFAULT x" clause from the field's `default` struct tag, or "" if there is none.
+// The tag value is used verbatim as an SQL literal, e.g. 50, or two single quotes for an empty string.
+func getSQLDefault(field reflect.StructField) string {
+	if d, ok := field.Tag.Lookup("default"); ok && d != "" {
+		return " DEFAULT " + d
+	}
+	return ""
 }
 
 func getSQLType(t reflect.Type) string {

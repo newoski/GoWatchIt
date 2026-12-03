@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,15 +26,18 @@ import (
 var log = logger.GetLogger()
 
 type BeqClient struct {
-	Scheme              string
-	ServerURL           string
-	Port                string
+	Scheme    string
+	ServerURL string
+	Port      string
+	// CurrentMasterVolume is the ADJUSTED gain last sent to the miniDSP inputs (after the MV rules), used for resume
 	CurrentMasterVolume float64
-	CurrentMediaType    string
-	MuteStatus          bool
-	MasterVolume        float64
-	HTTPClient          *retryablehttp.Client
-	DeviceInfo          []models.BeqDevices
+	// CurrentEntryID is the catalog entry last loaded, used for resume
+	CurrentEntryID   string
+	CurrentMediaType string
+	MuteStatus       bool
+	MasterVolume     float64
+	HTTPClient       *retryablehttp.Client
+	DeviceInfo       []models.BeqDevices
 }
 
 // return a new instance of a plex client
@@ -119,17 +125,23 @@ func (c *BeqClient) NewRequest(ctx context.Context, skipSearch bool, year int, m
 
 	// TODO: test and assert device names len
 
+	mvMode, mvScale, mvCap := config.GetEZBeqMVPolicy()
+
 	return &models.BeqSearchRequest{
-		DryrunMode:      config.IsBeqDryRun(),
-		Slots:           config.GetEZBeqSlots(),
-		PreferredAuthor: config.GetEZBeqPreferredAuthor(),
-		Devices:         deviceNames,
-		SkipSearch:      skipSearch,
-		Year:            year,
-		MediaType:       mediaType,
-		TMDB:            tmdb,
-		Codec:           codec,
-		Edition:         edition,
+		MVMode:              mvMode,
+		MVBoostScalePercent: mvScale,
+		MVBoostCapDB:        mvCap,
+		DryrunMode:          config.IsBeqDryRun(),
+		Slots:               config.GetEZBeqSlots(),
+		PreferredAuthor:     config.GetEZBeqPreferredAuthor(),
+		BlacklistAuthor:     config.GetEZBeqBlacklistAuthor(),
+		Devices:             deviceNames,
+		SkipSearch:          skipSearch,
+		Year:                year,
+		MediaType:           mediaType,
+		TMDB:                tmdb,
+		Codec:               codec,
+		Edition:             edition,
 	}
 }
 
@@ -308,13 +320,99 @@ func hasAuthor(s string) bool {
 	return hasAuthor != "none" && hasAuthor != ""
 }
 
-// buildAuthorWhitelist returns a string of authors to search for
-func buildAuthorWhitelist(preferredAuthors string, q url.Values) url.Values {
-	for _, author := range strings.Split(preferredAuthors, ",") {
-		q.Add("authors", strings.TrimSpace(author))
+// parseAuthorList splits a comma separated author list into lower case names, dropping blanks and "none"
+func parseAuthorList(s string) []string {
+	out := []string{}
+	for _, a := range strings.Split(s, ",") {
+		a = strings.ToLower(strings.TrimSpace(a))
+		if a == "" || a == "none" {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// rankByAuthor removes blacklisted authors and orders the rest by their position in the preferred list.
+// Authors not in the preferred list are kept as a fallback after all preferred ones, in the order ezBEQ returned them.
+// The blacklist always wins, even if an author is also in the preferred list.
+func rankByAuthor(entries []models.BeqCatalog, preferred, blacklist string) []models.BeqCatalog {
+	pref := parseAuthorList(preferred)
+	block := parseAuthorList(blacklist)
+
+	rank := func(author string) int {
+		author = strings.ToLower(strings.TrimSpace(author))
+		for i, p := range pref {
+			if p == author {
+				return i
+			}
+		}
+		return len(pref)
 	}
 
-	return q
+	out := make([]models.BeqCatalog, 0, len(entries))
+	for _, e := range entries {
+		if slices.Contains(block, strings.ToLower(strings.TrimSpace(e.Author))) {
+			log.Debug("Skipping blacklisted BEQ author",
+				slog.String("title", e.Title),
+				slog.String("author", e.Author),
+			)
+			continue
+		}
+		out = append(out, e)
+	}
+	// stable: ties keep ezBEQ's order
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i].Author) < rank(out[j].Author) })
+
+	return out
+}
+
+// mvGainStep is the input gain resolution used for scaled boosts (miniDSP input gain works in 0.5 dB steps)
+const mvGainStep = 0.5
+
+// ezBEQ rejects input gains outside this range
+const (
+	minInputGainDB = -72.0
+	maxInputGainDB = 12.0
+)
+
+// AdjustMV applies the MV rules to a catalog MV adjustment and returns the gain for the miniDSP inputs.
+// Cuts (negative values) always apply in full, unless mode is off.
+// Boosts (positive values) apply only in cuts-and-boosts mode: first scaled by boostScalePercent,
+// then capped at boostCapDB, then rounded DOWN to the 0.5 dB grid so rounding never adds bass.
+func AdjustMV(raw float64, mode string, boostScalePercent, boostCapDB float64) float64 {
+	var gain float64
+	switch {
+	case mode == models.MVModeOff:
+		gain = 0
+	case raw <= 0:
+		gain = raw
+	case mode == models.MVModeCutsAndBoosts:
+		scale := math.Max(0, math.Min(100, boostScalePercent)) / 100
+		gain = math.Min(raw*scale, math.Max(0, boostCapDB))
+		gain = math.Floor(gain/mvGainStep+1e-9) * mvGainStep
+	default: // cuts only, or anything unknown
+		gain = 0
+	}
+
+	// a broken setting must never produce a gain ezBEQ can't take
+	if math.IsNaN(gain) || math.IsInf(gain, 0) {
+		gain = 0
+	}
+	gain = math.Max(minInputGainDB, math.Min(maxInputGainDB, gain))
+	// avoid sending -0
+	if gain == 0 {
+		return 0
+	}
+	return gain
+}
+
+// slotsOrDefault returns the configured slots, or slot 1 if none are configured
+func slotsOrDefault(slots []int) []int {
+	if len(slots) == 0 {
+		return []int{1}
+	}
+	return slots
 }
 
 // searchCatalog will use ezbeq to search the catalog and then find the right match. tmdb data comes from plex, matched to ezbeq catalog
@@ -336,10 +434,7 @@ func (c *BeqClient) searchCatalog(m *models.BeqSearchRequest) (models.BeqCatalog
 	// add tmdb id
 	q.Add("tmdbid", m.TMDB)
 
-	// Add authors if present
-	if hasAuthor(m.PreferredAuthor) {
-		q = buildAuthorWhitelist(m.PreferredAuthor, q)
-	}
+	// search all authors: the preferred list is a priority order, not a whitelist. Ranking happens below.
 
 	endpoint := fmt.Sprintf("/api/1/search?%s", q.Encode())
 
@@ -353,6 +448,9 @@ func (c *BeqClient) searchCatalog(m *models.BeqSearchRequest) (models.BeqCatalog
 	if err != nil {
 		return models.BeqCatalog{}, fmt.Errorf("error: %v // response: %v", err, string(res))
 	}
+
+	// drop blacklisted authors and put preferred authors first so the first match is the best one
+	payload = rankByAuthor(payload, m.PreferredAuthor, m.BlacklistAuthor)
 
 	// search through results and find match
 	for i := range payload {
@@ -486,9 +584,13 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 	var catalog models.BeqCatalog
 	// TODO: cache these in DB for faster lookup. Purge cache on new BEQ entry
 	// if provided stuff is blank, we cant skip search
-	if m.EntryID == "" || m.MVAdjust == 0 {
+	// an adjusted gain of 0 is valid (MV off, or a boost in cuts only mode), so only the entry ID decides
+	if m.EntryID == "" {
 		m.SkipSearch = false
 	}
+
+	// gain sent to the miniDSP inputs
+	var gain float64
 
 	// skip searching when resuming for speed
 	if !m.SkipSearch {
@@ -545,12 +647,24 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 		// get the values from catalog search
 		m.EntryID = catalog.ID
 		m.MVAdjust = catalog.MvAdjust
+		gain = AdjustMV(catalog.MvAdjust, m.MVMode, m.MVBoostScalePercent, m.MVBoostCapDB)
+		log.Info("BEQ MV adjustment",
+			slog.String("author", catalog.Author),
+			slog.Float64("catalog_mv", catalog.MvAdjust),
+			slog.String("mv_mode", m.MVMode),
+			slog.Float64("boost_scale_percent", m.MVBoostScalePercent),
+			slog.Float64("boost_cap_db", m.MVBoostCapDB),
+			slog.Float64("input_gain", gain),
+		)
 	} else {
-		log.Debug("Skipping search for extra speed")
+		// resume: MVAdjust already holds the adjusted gain (CurrentMasterVolume), don't apply the rules twice
+		gain = m.MVAdjust
+		log.Debug("Skipping search for extra speed", slog.Float64("input_gain", gain))
 	}
 
-	// save the current stuff for later, used in media.resume
-	c.CurrentMasterVolume = m.MVAdjust
+	// save the current stuff for later, used in media.resume. Store the ADJUSTED gain.
+	c.CurrentMasterVolume = gain
+	c.CurrentEntryID = m.EntryID
 	c.CurrentMediaType = string(m.MediaType)
 
 	if m.EntryID == "" {
@@ -558,21 +672,19 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 	}
 
 	if m.DryrunMode {
-		return fmt.Errorf("BEQ Dry run msg - Would load title %s -- codec %s -- edition: %s, ezbeq entry ID %s - author %s", catalog.Title, m.Codec, catalog.Edition, m.EntryID, catalog.Author)
+		return fmt.Errorf("BEQ Dry run msg - Would load title %s -- codec %s -- edition: %s, ezbeq entry ID %s - author %s - catalog MV %.1f dB - input gain %.1f dB", catalog.Title, m.Codec, catalog.Edition, m.EntryID, catalog.Author, catalog.MvAdjust, gain)
 	}
 
 	// build payload
 	var payload models.BeqPatchV2
 	// for len m.Slots, add that many slots
 	// if no slots, add one so it doesnt error
-	if len(m.Slots) == 0 {
-		m.Slots = []int{1}
-	}
+	m.Slots = slotsOrDefault(m.Slots)
 	for _, k := range m.Slots {
 		// append a slot to payload for each
 		payload.Slots = append(payload.Slots, models.SlotsV2{
 			ID:     strconv.Itoa(k),
-			Gains:  []float64{m.MVAdjust, m.MVAdjust},
+			Gains:  []float64{gain, gain},
 			Active: true,
 			Mutes:  []bool{false, false},
 			Entry:  m.EntryID,
@@ -613,8 +725,10 @@ func (c *BeqClient) UnloadBeqProfile(m *models.BeqSearchRequest) error {
 	}
 	log.Debug("Unloading ezBEQ profiles")
 
+	// ezBEQ's filter DELETE clears the filters AND resets the input gains to 0 dB and unmutes (ezBEQ 2.13.x),
+	// so no MV gain carries over. Use the same default slot as loading so an empty slot list still unloads.
 	for _, v := range m.Devices {
-		for _, k := range m.Slots {
+		for _, k := range slotsOrDefault(m.Slots) {
 			endpoint := fmt.Sprintf("/api/1/devices/%s/filter/%v", v, k)
 			_, err := c.makeReq(endpoint, nil, http.MethodDelete)
 			if err != nil {

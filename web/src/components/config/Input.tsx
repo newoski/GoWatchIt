@@ -82,6 +82,9 @@ export function ConfigInput({ option, value, onChange }: ConfigInputProps) {
                     value={value ?? ''}
                     onChange={e => onChange(e.target.valueAsNumber)}
                     placeholder={option.placeholder}
+                    min={option.min}
+                    max={option.max}
+                    step={option.step ?? 'any'}
                     className={baseClass}
                 />
             );

@@ -297,3 +297,24 @@ func GetPlexOwnerNameFilter() string {
 	}
 	return config.OwnerNameFilter
 }
+
+// GetEZBeqBlacklistAuthor returns the comma separated list of BEQ authors that must never be loaded
+func GetEZBeqBlacklistAuthor() string {
+	var config models.EZBEQConfig
+	if err := globalConfig.LoadConfig(context.Background(), &config); err != nil {
+		logger.Error("Failed to load EZBEQ blacklist author", "error", err)
+		return ""
+	}
+	return config.BlacklistAuthor
+}
+
+// GetEZBeqMVPolicy returns the effective MV mode, boost scale (%) and boost cap (dB).
+// On a load error it returns cuts only, which never makes the bass louder than the BEQ author intended.
+func GetEZBeqMVPolicy() (mode string, boostScalePercent, boostCapDB float64) {
+	var config models.EZBEQConfig
+	if err := globalConfig.LoadConfig(context.Background(), &config); err != nil {
+		logger.Error("Failed to load EZBEQ MV policy", "error", err)
+		return models.MVModeCutsOnly, 0, 0
+	}
+	return config.EffectiveMVMode(), config.MVBoostScalePercent, config.MVBoostCapDB
+}

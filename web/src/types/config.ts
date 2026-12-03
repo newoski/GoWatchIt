@@ -7,6 +7,10 @@ export interface ConfigOption {
     options?: { label: string; value: string }[];
     section: string;
     placeholder?: string;
+    // number inputs only
+    min?: number;
+    max?: number;
+    step?: number;
   }
   
   export interface ConfigValue {
