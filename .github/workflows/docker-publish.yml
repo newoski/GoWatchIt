@@ -1,17 +1,45 @@
 name: Docker
+
 on:
   push:
     tags: ['v*.*.*']
+    # fork: publish an image for every push to the BEQ MV rules branch
+    branches: ['beq-mv-rules']
   pull_request:
     types: [opened, synchronize]
     branches: ['master', 'develop']
+  # fork: allow a manual rebuild from the Actions tab
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # tests that need no hardware (upstream's other tests talk to real ezBEQ / Plex / Home Assistant devices)
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: |
+          go test -count=1 ./internal/config ./internal/database ./cmd/gowatchit
+          go test -count=1 -race ./internal/ezbeq -run 'TestAdjustMV|TestLoad|TestLegacy|TestUnload|TestAuthor|TestRank|TestResume|TestNewRequest|TestCheckEdition|TestHasAuthor'
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,6 +66,12 @@ jobs:
         uses: docker/metadata-action@v5.5.1
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # branch name, PR number, version tags, plus an immutable sha-xxxxxxx tag to pin or roll back to
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=sha,prefix=sha-
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6.11.0
@@ -46,3 +80,5 @@ jobs:
           push: true
           no-cache: true
           tags: ${{ steps.meta.outputs.tags }}
+          # version / commit labels, so `docker inspect` shows exactly what a container runs
+          labels: ${{ steps.meta.outputs.labels }}
