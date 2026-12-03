@@ -341,15 +341,7 @@ func rankByAuthor(entries []models.BeqCatalog, preferred, blacklist string) []mo
 	pref := parseAuthorList(preferred)
 	block := parseAuthorList(blacklist)
 
-	rank := func(author string) int {
-		author = strings.ToLower(strings.TrimSpace(author))
-		for i, p := range pref {
-			if p == author {
-				return i
-			}
-		}
-		return len(pref)
-	}
+	rank := func(author string) int { return authorRank(author, pref) }
 
 	out := make([]models.BeqCatalog, 0, len(entries))
 	for _, e := range entries {
@@ -531,10 +523,16 @@ func (c *BeqClient) searchCatalog(m *models.BeqSearchRequest) (models.BeqCatalog
 		return models.BeqCatalog{}, fmt.Errorf("error: %v // response: %v", err, string(res))
 	}
 
-	// drop blacklisted authors and put preferred authors first so the first match is the best one
+	// drop blacklisted authors and put preferred authors first
 	payload = rankByAuthor(payload, m.PreferredAuthor, m.BlacklistAuthor)
+	pref := parseAuthorList(m.PreferredAuthor)
+	skipEditions := config.IsBeqSkipEditionMatching()
+	loose := config.IsBeqLooseEditionMatching()
 
-	// search through results and find match
+	// Pick the best candidate: a proper edition match beats a loose fallback, then author priority,
+	// then how well the edition fits. Ties keep the catalogue order.
+	best := -1
+	var bestKey [3]int
 	for i := range payload {
 		val := payload[i]
 		// if skipping TMDB, set the IDs to match
@@ -544,6 +542,7 @@ func (c *BeqClient) searchCatalog(m *models.BeqSearchRequest) (models.BeqCatalog
 			}
 			log.Debug("Skipping TMDB for search")
 			val.MovieDbID = m.TMDB
+			payload[i].MovieDbID = m.TMDB
 			if !strings.EqualFold(val.Title, m.Title) {
 				log.Debug("Title mismatch",
 					slog.String("catalog_title", val.Title),
@@ -551,99 +550,94 @@ func (c *BeqClient) searchCatalog(m *models.BeqSearchRequest) (models.BeqCatalog
 				)
 				continue
 			}
-			log.Debug("Title match",
-				slog.String("catalog_title", val.Title),
-				slog.String("search_title", m.Title),
-			)
 		}
 		log.Debug("Beq results",
 			slog.String("title", val.Title),
 			slog.Any("codec", val.AudioTypes),
 			slog.String("id", val.ID),
+			slog.String("author", val.Author),
 		)
-		// if we find a match, return it. Much easier to match on tmdb since plex provides it also
+		// some BEQ entries have multiple audio types in one entry
 		var audioMatch bool
-		// rationale here is some BEQ entries have multiple audio types in one entry
 		for _, v := range val.AudioTypes {
 			if strings.EqualFold(v, string(m.Codec)) {
 				audioMatch = true
 				break
 			}
 		}
+		if val.MovieDbID != m.TMDB || !audioMatch {
+			continue
+		}
 
-		// ensure tmdb and codec match
-		if val.MovieDbID == m.TMDB && audioMatch {
-			log.Debug("Potential match found",
+		score := editionGeneric
+		if !skipEditions {
+			score = editionScore(val.Edition, m.Edition, loose)
+		}
+		log.Debug("Potential match found",
+			slog.String("title", val.Title),
+			slog.String("author", val.Author),
+			slog.String("found_edition", val.Edition),
+			slog.String("requested_edition", string(m.Edition)),
+			slog.Int("edition_score", score),
+		)
+		if score < 0 {
+			log.Warn("Found a potential match but editions did not match. Not loading",
 				slog.String("title", val.Title),
-				slog.Any("codecs", val.AudioTypes),
+				slog.String("author", val.Author),
 				slog.String("found_edition", val.Edition),
 				slog.String("requested_edition", string(m.Edition)),
 			)
-			// if it matches, check edition
-			if checkEdition(&val, m.Edition) {
-				log.Info("Found a match in catalog",
-					slog.String("author", val.Author),
-				)
-				return val, nil
-			} else {
-				log.Warn("Found a potential match but editions did not match. Not loading",
-					slog.String("title", val.Title),
-					slog.Any("codecs", val.AudioTypes),
-					slog.String("found_edition", val.Edition),
-					slog.String("requested_edition", string(m.Edition)),
-				)
-			}
+			continue
+		}
+		proper := 0
+		if score > editionLoose {
+			proper = 1
+		}
+		key := [3]int{proper, -authorRank(val.Author, pref), score}
+		if best == -1 || keyGreater(key, bestKey) {
+			best, bestKey = i, key
 		}
 	}
 
-	return models.BeqCatalog{}, errors.New("beq profile was not found in catalog")
+	if best == -1 {
+		return models.BeqCatalog{}, errors.New("beq profile was not found in catalog")
+	}
+	match := payload[best]
+	log.Info("Found a match in catalog",
+		slog.String("author", match.Author),
+		slog.String("found_edition", match.Edition),
+		slog.String("requested_edition", string(m.Edition)),
+		slog.Bool("loose_edition_fallback", bestKey[0] == 0),
+	)
+	return match, nil
 }
 
-// map to Unrated, Ultimate, Theatrical, Extended, Director, Criterion
+func keyGreater(a, b [3]int) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return false
+}
+
+// authorRank is the position of the author in the preferred list, or the list length for anyone else
+func authorRank(author string, pref []string) int {
+	author = strings.ToLower(strings.TrimSpace(author))
+	for i, p := range pref {
+		if p == author {
+			return i
+		}
+	}
+	return len(pref)
+}
+
+// checkEdition reports whether a catalogue entry may be loaded for the file's edition (see editionScore)
 func checkEdition(val *models.BeqCatalog, edition models.Edition) bool {
-	// skip if matching disabled
 	if config.IsBeqSkipEditionMatching() {
 		return true
 	}
-	valLower := strings.ToLower(val.Edition)
-	editionLower := strings.ToLower(string(edition))
-
-	// if edition from beq is empty, any match will do
-	if val.Edition == "" {
-		return true
-	}
-
-	// if the beq edition contains the string like Extended for "Extended Cut", its ok
-	if strings.Contains(valLower, editionLower) {
-		return true
-	}
-
-	// Some BEQ have short hand names
-	switch {
-	case strings.Contains(valLower, "dc"):
-		return edition == models.EditionDirectorsCut
-	case strings.Contains(valLower, "se"):
-		return edition == models.EditionSpecialEdition
-	case strings.Contains(valLower, "tc"):
-		return edition == models.EditionTheatrical
-	case strings.Contains(valLower, "uc"):
-		return edition == models.EditionUltimate
-	case strings.Contains(valLower, "cr"):
-		return edition == models.EditionCriterion
-	case strings.Contains(valLower, "ur"):
-		return edition == models.EditionUnrated
-	case strings.Contains(valLower, "ex"):
-		return edition == models.EditionExtended
-	}
-
-	// if BEQ returns an edition but we have none, and loose matching is enabled, let it match
-	if config.IsBeqLooseEditionMatching() {
-		if edition == models.EditionNone {
-			return true
-		}
-	}
-
-	return false
+	return editionScore(val.Edition, edition, config.IsBeqLooseEditionMatching()) >= 0
 }
 
 // LoadBeqProfile will load a profile into slot 1. If skipSearch true, rest of the params will be used (good for quick reload)

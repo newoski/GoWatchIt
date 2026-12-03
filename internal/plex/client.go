@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -305,21 +306,30 @@ func (c *PlexClient) GetEdition(ctx context.Context, payload *models.Event) (mod
 	return getEdition(&data)
 }
 
+// plexEditionTag matches Plex's edition naming in file names, e.g. "Movie (1979) {edition-Final Cut}.mkv"
+var plexEditionTag = regexp.MustCompile(`\{edition-([^}]+)\}`)
+
 func getEdition(data *models.MediaContainer) (models.Edition, error) {
-	edition := data.Video.EditionTitle
+	edition := strings.TrimSpace(data.Video.EditionTitle)
 	fileName := data.Video.Media.Part.File
 
-	// First, check the edition from Plex metadata
-	if edition != "" {
-		mappedEdition := utils.MapSToEdition(edition)
-		if mappedEdition != "" {
-			return mappedEdition, nil
+	// Plex reads {edition-...} from the file name into editionTitle; fall back to the tag in the file name
+	if edition == "" {
+		if m := plexEditionTag.FindStringSubmatch(fileName); m != nil {
+			edition = strings.TrimSpace(m[1])
 		}
-		// If we couldn't map it, return it unknown
-		return models.EditionNone, errors.New("could not map edition")
 	}
 
-	// If no edition in metadata, try to extract from file name
+	if edition != "" {
+		// known editions keep their usual value; anything else ("Final Cut", "4K77", "IMAX") is passed on as-is
+		// so the BEQ edition matching can compare its words
+		if mapped := utils.MapSToEdition(edition); mapped != models.EditionNone {
+			return mapped, nil
+		}
+		return models.Edition(edition), nil
+	}
+
+	// no edition tag: look for keywords in the file name
 	mappedEdition := utils.MapSToEdition(fileName)
 	if mappedEdition != "" {
 		return mappedEdition, nil

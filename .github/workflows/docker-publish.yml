@@ -36,7 +36,9 @@ jobs:
       - name: Test
         run: |
           go test -count=1 ./internal/config ./internal/database ./cmd/gowatchit
-          go test -count=1 -race ./internal/ezbeq -run 'TestAdjustMV|TestLoad|TestLegacy|TestUnload|TestAuthor|TestRank|TestResume|TestNewRequest|TestCheckEdition|TestHasAuthor'
+          go test -count=1 -race ./internal/mediaplayer
+          go test -count=1 ./internal/plex -run 'TestGetEdition'
+          go test -count=1 -race ./internal/ezbeq -run 'TestAdjustMV|TestLoad|TestLegacy|TestUnload|TestAuthor|TestRank|TestResume|TestNewRequest|TestCheckEdition|TestHasAuthor|TestSecond|TestReload|TestEdition|TestSearchP|TestDualDevice|TestSingleDevice|TestDeviceStatus'
 
   build:
     needs: test

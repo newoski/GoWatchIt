@@ -113,7 +113,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'looseeditionmatching',
                 label: 'Loose Edition Matching',
-                description: 'Less strict matching for editions. Useful for matching BEQs that are not in the database.',
+                description: 'Last resort for files without an edition: if no generic or theatrical BEQ exists, allow a BEQ made for another cut (e.g. Extended). Never used when a proper match exists.',
                 type: 'checkbox',
                 defaultValue: false,
                 section: 'ezbeq'
