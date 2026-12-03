@@ -12,7 +12,7 @@ type EZBEQConfig struct {
 	EnableTVBEQ                   bool   `json:"enabletvbeq" db:"enable_tv_beq"`
 	NotifyOnLoad                  bool   `json:"notifyonload" db:"notify_on_load"`
 	NotifyOnUnLoad                bool   `json:"notifyonunload" db:"notify_on_unload"`
-	PreferredAuthor               string `json:"preferredauthor" db:"preferred_author"`
+	PreferredAuthor               string `json:"preferredauthor" db:"preferred_author" default:"'aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007'"`
 	Slots                         []int  `json:"slots" db:"slots"` // Store as JSON string in DB
 	StopPlexIfMismatch            bool   `json:"stopplexifmismatch" db:"stop_plex_if_mismatch"`
 	Port                          string `json:"port" db:"port"`

@@ -129,9 +129,9 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'preferredauthor',
                 label: 'BEQ Preferred Authors',
-                description: 'Authors in order of preference, comma separated. Other authors are still used when none of these has a BEQ for the title. Leave blank to use any.',
+                description: 'Authors in order of preference, comma separated. Other authors are still used when none of these has a BEQ for the title. Leave blank to use any. Recommended (closest to aron7awol first): aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007',
                 type: 'text',
-                placeholder: 'author1, author2',
+                placeholder: 'aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007',
                 section: 'ezbeq'
             },
             {
