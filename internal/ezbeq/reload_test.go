@@ -101,3 +101,17 @@ func TestReloadWhenProfileOrGainDiffers(t *testing.T) {
 	assert.True(t, load(t, f, m))
 	assert.Equal(t, 4, f.patchCount(), "initial, gain change, other title, other slot")
 }
+
+func TestDeviceStatusGainFormats(t *testing.T) {
+	t.Parallel()
+	// ezBEQ 2.13 (objects) and older versions (plain numbers) must both parse
+	for _, raw := range []string{
+		`{"master":{"name":"master","slots":[{"id":"1","last":"Empty","active":true,"gains":[{"id":"1","value":-2.5},{"id":"2","value":-2.5}]}]}}`,
+		`{"master":{"name":"master","slots":[{"id":"1","last":"Empty","active":true,"gains":[-2.5,-2.5]}]}}`,
+	} {
+		d, err := mapToBeqDevice([]byte(raw))
+		require.NoError(t, err)
+		require.Len(t, d["master"].Slots[0].Gains, 2)
+		assert.Equal(t, -2.5, d["master"].Slots[0].Gains[1].Value)
+	}
+}

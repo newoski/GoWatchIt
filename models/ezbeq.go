@@ -1,5 +1,7 @@
 package models
 
+import "encoding/json"
+
 type BeqSearchRequest struct {
 	TMDB            string
 	Year            int
@@ -57,10 +59,26 @@ type BeqSlots struct {
 	Gains  []BeqSlotValue `json:"gains"`
 }
 
-// BeqSlotValue is one {"id": "1", "value": -3.0} item of a slot's gains in the ezBEQ device status
+// BeqSlotValue is one item of a slot's gains in the ezBEQ device status. ezBEQ 2.x reports
+// {"id": "1", "value": -3.0}; older versions report a plain number. Both are accepted.
 type BeqSlotValue struct {
 	ID    string  `json:"id"`
 	Value float64 `json:"value"`
+}
+
+func (v *BeqSlotValue) UnmarshalJSON(b []byte) error {
+	var n float64
+	if err := json.Unmarshal(b, &n); err == nil {
+		*v = BeqSlotValue{Value: n}
+		return nil
+	}
+	type plain BeqSlotValue
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*v = BeqSlotValue(p)
+	return nil
 }
 
 type BeqPatchV2 struct {
