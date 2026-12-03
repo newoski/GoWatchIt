@@ -29,7 +29,6 @@ func HandlePlay(ctx context.Context, payload *models.Event, wg *sync.WaitGroup, 
 		slog.Any("searchRequest", searchRequest),
 	)
 
-	var err error
 	var innerWg sync.WaitGroup
 
 	// Perform HDMI sync
@@ -57,6 +56,8 @@ func HandlePlay(ctx context.Context, payload *models.Event, wg *sync.WaitGroup, 
 
 	if strings.EqualFold(string(payload.Metadata.Type), string(models.MediaTypeShow)) {
 		if !config.IsBeqTVEnabled() {
+			// a new title started: make sure the previous title's BEQ doesn't stay loaded
+			unloadForSafety(log, beqClient, searchRequest)
 			return nil
 		}
 	}
@@ -67,10 +68,16 @@ func HandlePlay(ctx context.Context, payload *models.Event, wg *sync.WaitGroup, 
 	}
 
 	if beqClient != nil {
-		err = beqClient.LoadBeqProfile(searchRequest)
+		loaded, err := beqClient.LoadBeqProfileResult(searchRequest)
 		if err != nil {
 			log.Error("Error loading BEQ profile")
+			// no BEQ for this title (or loading failed): don't leave the previous title's BEQ loaded
+			unloadForSafety(log, beqClient, searchRequest)
 			return err
+		}
+		if !loaded {
+			log.Info("BEQ profile already loaded, no reload and no notification")
+			return nil
 		}
 		log.Info("BEQ profile loaded")
 		// send notification of it loaded
@@ -156,4 +163,14 @@ func HandleResume(ctx context.Context, payload *models.Event, wg *sync.WaitGroup
 func HandleScrobble(ctx context.Context, payload *models.Event) error {
 	// Implement Plex-specific scrobble event handling
 	return nil
+}
+
+// unloadForSafety unloads the BEQ when a new title can't use the currently loaded one
+func unloadForSafety(log *slog.Logger, beqClient *ezbeq.BeqClient, searchRequest *models.BeqSearchRequest) {
+	if beqClient == nil || searchRequest == nil {
+		return
+	}
+	if err := beqClient.UnloadBeqProfile(searchRequest); err != nil {
+		log.Error("Error unloading BEQ profile", slog.Any("error", err))
+	}
 }

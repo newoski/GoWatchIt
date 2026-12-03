@@ -2,18 +2,12 @@ package ezbeq
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"math"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"sync"
 	"testing"
 
 	retryablehttp "github.com/hashicorp/go-retryablehttp"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
+	"github.com/iloveicedgreentea/go-plex/internal/ezbeq/ezbeqtest"
 	"github.com/iloveicedgreentea/go-plex/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,122 +19,44 @@ import (
 // Catch Me If You Can (2002), remixmark, DTS-HD MA 5.1, MV +8 dB: the case that sounded horrible at full MV
 const catchMeTMDB = "640"
 
-type fakeEzbeq struct {
-	srv      *httptest.Server
-	mu       sync.Mutex
-	catalog  []models.BeqCatalog
-	searches []url.Values
-	patches  map[string][]models.BeqPatchV2 // device -> payloads
-	deletes  []string                       // request paths
-}
+// fakeEzbeq wraps the shared fake ezBEQ server with helpers for these tests
+type fakeEzbeq struct{ *ezbeqtest.Fake }
 
 func newFakeEzbeq(t *testing.T, catalog []models.BeqCatalog) *fakeEzbeq {
 	t.Helper()
-	f := &fakeEzbeq{catalog: catalog, patches: map[string][]models.BeqPatchV2{}}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/2/devices":
-			_ = json.NewEncoder(w).Encode(map[string]models.BeqDevices{
-				"master": {Name: "master", Slots: []models.BeqSlots{{ID: "1", Active: true, Last: "Empty"}}},
-			})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/1/search":
-			q := r.URL.Query()
-			f.searches = append(f.searches, q)
-			// mimic ezBEQ: filter on the query params, no ordering guarantees
-			out := []models.BeqCatalog{}
-			for _, e := range f.catalog {
-				if q.Get("tmdbid") != "" && e.MovieDbID != q.Get("tmdbid") {
-					continue
-				}
-				if authors := q["authors"]; len(authors) > 0 && !containsFold(authors, e.Author) {
-					continue
-				}
-				if at := q.Get("audiotypes"); at != "" && !containsFold(e.AudioTypes, at) {
-					continue
-				}
-				out = append(out, e)
-			}
-			_ = json.NewEncoder(w).Encode(out)
-		case r.Method == http.MethodPatch && strings.HasPrefix(r.URL.Path, "/api/2/devices/"):
-			body, _ := io.ReadAll(r.Body)
-			var p models.BeqPatchV2
-			if err := json.Unmarshal(body, &p); err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			dev := strings.TrimPrefix(r.URL.Path, "/api/2/devices/")
-			f.patches[dev] = append(f.patches[dev], p)
-			_, _ = w.Write([]byte("{}"))
-		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/1/devices/"):
-			f.deletes = append(f.deletes, r.URL.Path)
-			_, _ = w.Write([]byte("{}"))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(f.srv.Close)
-	return f
+	return &fakeEzbeq{ezbeqtest.New(t, catalog)}
 }
 
-func containsFold(list []string, s string) bool {
-	for _, v := range list {
-		if strings.EqualFold(v, s) {
-			return true
-		}
-	}
-	return false
-}
-
-// client points a BeqClient at the fake server (no retries, so failures are fast)
+// client returns a new BeqClient for the fake server, with fresh device status, like GoWatchIt
+// creates for every event (no retries, so failures are fast)
 func (f *fakeEzbeq) client(t *testing.T) *BeqClient {
 	t.Helper()
-	u, err := url.Parse(f.srv.URL)
-	require.NoError(t, err)
+	scheme, host, port := f.Addr()
 	hc := retryablehttp.NewClient()
 	hc.RetryMax = 0
 	hc.Logger = nil
-	c := &BeqClient{Scheme: u.Scheme, ServerURL: u.Hostname(), Port: u.Port(), HTTPClient: hc}
+	c := &BeqClient{Scheme: scheme, ServerURL: host, Port: port, HTTPClient: hc}
 	require.NoError(t, c.GetStatus())
 	return c
 }
 
 func (f *fakeEzbeq) lastGains(t *testing.T, device string) []float64 {
 	t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p := f.patches[device]
+	p := f.Patches()
 	require.NotEmpty(t, p, "no PATCH sent to %s", device)
-	last := p[len(p)-1]
-	require.NotEmpty(t, last.Slots)
-	return last.Slots[0].Gains
+	require.NotEmpty(t, p[len(p)-1].Slots)
+	return p[len(p)-1].Slots[0].Gains
 }
 
 func (f *fakeEzbeq) lastEntry(t *testing.T, device string) string {
 	t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p := f.patches[device]
+	p := f.Patches()
 	require.NotEmpty(t, p, "no PATCH sent to %s", device)
 	return p[len(p)-1].Slots[0].Entry
 }
 
-func (f *fakeEzbeq) patchCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := 0
-	for _, p := range f.patches {
-		n += len(p)
-	}
-	return n
-}
-
-func (f *fakeEzbeq) searchCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.searches)
-}
+func (f *fakeEzbeq) patchCount() int  { return len(f.Patches()) }
+func (f *fakeEzbeq) searchCount() int { return len(f.Searches()) }
 
 func entry(id, author string, mv float64, tmdb string, codecs ...string) models.BeqCatalog {
 	return models.BeqCatalog{ID: id, Title: "Test " + tmdb, Year: 2002, AudioTypes: codecs, MvAdjust: mv, MovieDbID: tmdb, Author: author}
@@ -278,13 +194,11 @@ func TestUnloadDeletesEverySlot(t *testing.T) {
 	// empty slot list: must still unload slot 1, the same default loading uses
 	require.NoError(t, c.UnloadBeqProfile(&models.BeqSearchRequest{Devices: []string{"master"}}))
 
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	assert.Equal(t, []string{
 		"/api/1/devices/master/filter/1",
 		"/api/1/devices/master/filter/3",
 		"/api/1/devices/master/filter/1",
-	}, f.deletes)
+	}, f.Deletes())
 }
 
 // ---- change 2: preferred authors are a priority order ----
@@ -321,11 +235,9 @@ func TestAuthorPriority(t *testing.T) {
 			require.NoError(t, c.LoadBeqProfile(m))
 			assert.Equal(t, tc.want, f.lastEntry(t, "master"))
 			// the search must not restrict authors any more
-			f.mu.Lock()
-			for _, q := range f.searches {
+			for _, q := range f.Searches() {
 				assert.Empty(t, q["authors"], "search must include all authors")
 			}
-			f.mu.Unlock()
 		})
 	}
 }

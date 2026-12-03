@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	retryablehttp "github.com/hashicorp/go-retryablehttp"
@@ -407,6 +408,87 @@ func AdjustMV(raw float64, mode string, boostScalePercent, boostCapDB float64) f
 	return gain
 }
 
+// appliedProfile remembers what GoWatchIt last sent to the miniDSP. The BeqClient is recreated for every event,
+// so this lives at package level. It's only trusted together with ezBEQ's live device status.
+type appliedProfile struct {
+	entryID string
+	gain    float64
+	devices string
+	slots   string
+}
+
+// keyed by ezBEQ server address
+var (
+	appliedMu sync.Mutex
+	applied   = map[string]*appliedProfile{}
+)
+
+func (c *BeqClient) serverKey() string {
+	return fmt.Sprintf("%s://%s:%s", c.Scheme, c.ServerURL, c.Port)
+}
+
+func appliedKey(devices []string, slots []int) (string, string) {
+	return strings.Join(devices, ","), fmt.Sprint(slots)
+}
+
+func (c *BeqClient) setApplied(p *appliedProfile) {
+	appliedMu.Lock()
+	defer appliedMu.Unlock()
+	if p == nil {
+		delete(applied, c.serverKey())
+		return
+	}
+	applied[c.serverKey()] = p
+}
+
+// alreadyLoaded reports whether exactly this entry at this gain is live right now: GoWatchIt loaded it last,
+// and ezBEQ's current status shows every target slot active, loaded (not Empty/ERROR), from the same author
+// and with the same input gains. Anything else (someone unloaded or loaded something else in ezBEQ or Home
+// Assistant, a gain was changed, an older ezBEQ without gains in its status) means it gets loaded again.
+func (c *BeqClient) alreadyLoaded(entryID, author string, gain float64, devices []string, slots []int) bool {
+	appliedMu.Lock()
+	a := applied[c.serverKey()]
+	appliedMu.Unlock()
+	devKey, slotKey := appliedKey(devices, slots)
+	if a == nil || a.entryID != entryID || a.gain != gain || a.devices != devKey || a.slots != slotKey {
+		return false
+	}
+	for _, name := range devices {
+		var dev *models.BeqDevices
+		for i := range c.DeviceInfo {
+			if c.DeviceInfo[i].Name == name {
+				dev = &c.DeviceInfo[i]
+			}
+		}
+		if dev == nil {
+			return false
+		}
+		for _, slotID := range slots {
+			var slot *models.BeqSlots
+			for i := range dev.Slots {
+				if dev.Slots[i].ID == strconv.Itoa(slotID) {
+					slot = &dev.Slots[i]
+				}
+			}
+			if slot == nil || !slot.Active || slot.Last == "" || slot.Last == "Empty" || slot.Last == "ERROR" {
+				return false
+			}
+			if author != "" && !strings.EqualFold(slot.Author, author) {
+				return false
+			}
+			if len(slot.Gains) == 0 {
+				return false
+			}
+			for _, g := range slot.Gains {
+				if math.Abs(g.Value-gain) > 0.01 {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 // slotsOrDefault returns the configured slots, or slot 1 if none are configured
 func slotsOrDefault(slots []int) []int {
 	if len(slots) == 0 {
@@ -566,9 +648,17 @@ func checkEdition(val *models.BeqCatalog, edition models.Edition) bool {
 
 // LoadBeqProfile will load a profile into slot 1. If skipSearch true, rest of the params will be used (good for quick reload)
 func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
+	_, err := c.LoadBeqProfileResult(m)
+	return err
+}
+
+// LoadBeqProfileResult loads a profile like LoadBeqProfile and reports whether anything was sent to ezBEQ.
+// loaded is false when exactly this profile at this gain is already live (e.g. Plex sent play and resume,
+// or the same webhook twice), so callers can skip a duplicate "loaded" notification.
+func (c *BeqClient) LoadBeqProfileResult(m *models.BeqSearchRequest) (loaded bool, err error) {
 	if !config.IsBeqEnabled() {
 		log.Debug("BEQ is disabled, skipping")
-		return nil
+		return false, nil
 	}
 
 	log.Debug("BEQ search request",
@@ -577,10 +667,9 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 
 	// if no devices provided, error
 	if len(m.Devices) == 0 {
-		return fmt.Errorf("no ezbeq devices provided. Can't load")
+		return false, fmt.Errorf("no ezbeq devices provided. Can't load")
 	}
 
-	var err error
 	var catalog models.BeqCatalog
 	// TODO: cache these in DB for faster lookup. Purge cache on new BEQ entry
 	// if provided stuff is blank, we cant skip search
@@ -603,7 +692,7 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 				m.Codec = "Atmos"
 				catalog, err = c.searchCatalog(m)
 				if err != nil {
-					return err
+					return false, err
 				}
 			}
 			// most metadata contains DD+5.1 or something but its actually DD+ Atmos, so try a few options
@@ -618,7 +707,7 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 					m.Codec = "DD+"
 					catalog, err = c.searchCatalog(m)
 					if err != nil {
-						return err
+						return false, err
 					}
 				}
 			}
@@ -633,14 +722,14 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 					m.Codec = "DD+"
 					catalog, err = c.searchCatalog(m)
 					if err != nil {
-						return err
+						return false, err
 					}
 				}
 			}
 		default:
 			catalog, err = c.searchCatalog(m)
 			if err != nil {
-				return err
+				return false, err
 			}
 		}
 
@@ -668,18 +757,27 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 	c.CurrentMediaType = string(m.MediaType)
 
 	if m.EntryID == "" {
-		return errors.New("could not find catalog entry for ezbeq")
+		return false, errors.New("could not find catalog entry for ezbeq")
 	}
 
 	if m.DryrunMode {
-		return fmt.Errorf("BEQ Dry run msg - Would load title %s -- codec %s -- edition: %s, ezbeq entry ID %s - author %s - catalog MV %.1f dB - input gain %.1f dB", catalog.Title, m.Codec, catalog.Edition, m.EntryID, catalog.Author, catalog.MvAdjust, gain)
+		return false, fmt.Errorf("BEQ Dry run msg - Would load title %s -- codec %s -- edition: %s, ezbeq entry ID %s - author %s - catalog MV %.1f dB - input gain %.1f dB", catalog.Title, m.Codec, catalog.Edition, m.EntryID, catalog.Author, catalog.MvAdjust, gain)
+	}
+
+	m.Slots = slotsOrDefault(m.Slots)
+
+	// same profile at the same gain already live: don't reload (avoids load/unload/load and duplicate notifications)
+	if c.alreadyLoaded(m.EntryID, catalog.Author, gain, m.Devices, m.Slots) {
+		log.Info("BEQ profile already loaded, not reloading",
+			slog.String("entry_id", m.EntryID),
+			slog.Float64("input_gain", gain),
+		)
+		return false, nil
 	}
 
 	// build payload
 	var payload models.BeqPatchV2
 	// for len m.Slots, add that many slots
-	// if no slots, add one so it doesnt error
-	m.Slots = slotsOrDefault(m.Slots)
 	for _, k := range m.Slots {
 		// append a slot to payload for each
 		payload.Slots = append(payload.Slots, models.SlotsV2{
@@ -695,7 +793,7 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 	)
 	jsonPayload, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	// write payload to each device
@@ -707,11 +805,16 @@ func (c *BeqClient) LoadBeqProfile(m *models.BeqSearchRequest) error {
 				slog.String("json_payload", string(jsonPayload)),
 				slog.String("endpoint", endpoint),
 			)
-			return err
+			// state on the device is unknown now: force the next load to send again
+			c.setApplied(nil)
+			return false, err
 		}
 	}
 
-	return nil
+	devKey, slotKey := appliedKey(m.Devices, m.Slots)
+	c.setApplied(&appliedProfile{entryID: m.EntryID, gain: gain, devices: devKey, slots: slotKey})
+
+	return true, nil
 }
 
 // UnloadBeqProfile will unload all profiles from all devices
@@ -732,10 +835,12 @@ func (c *BeqClient) UnloadBeqProfile(m *models.BeqSearchRequest) error {
 			endpoint := fmt.Sprintf("/api/1/devices/%s/filter/%v", v, k)
 			_, err := c.makeReq(endpoint, nil, http.MethodDelete)
 			if err != nil {
+				c.setApplied(nil)
 				return err
 			}
 		}
 	}
+	c.setApplied(nil)
 
 	return nil
 }

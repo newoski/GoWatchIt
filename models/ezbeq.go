@@ -52,6 +52,15 @@ type BeqSlots struct {
 	Gain2  float64 `json:"gain2"`
 	Mute1  bool    `json:"mute1"`
 	Mute2  bool    `json:"mute2"`
+	// ezBEQ 2.x: author of the loaded entry and the per input gains
+	Author string         `json:"author"`
+	Gains  []BeqSlotValue `json:"gains"`
+}
+
+// BeqSlotValue is one {"id": "1", "value": -3.0} item of a slot's gains in the ezBEQ device status
+type BeqSlotValue struct {
+	ID    string  `json:"id"`
+	Value float64 `json:"value"`
 }
 
 type BeqPatchV2 struct {

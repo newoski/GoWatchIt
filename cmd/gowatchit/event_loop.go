@@ -169,11 +169,10 @@ func eventHandler(ctx context.Context, c <-chan models.Event) {
 					return
 				}
 				log.Debug("created new searchRequest", slog.Any("searchRequest", searchRequest))
-
-				// Unload BEQ profile
-				if err := beqClient.UnloadBeqProfile(searchRequest); err != nil {
-					log.Error("Error unloading BEQ during play", slog.Any("error", err))
-				}
+				// No blanket unload here any more. It made every event (including media.scrobble at ~90 % of a
+				// movie) unload the BEQ, and every play/resume unload and reload it (load, unload, load and a
+				// second notification). Pause/stop unload in their handlers; play replaces the slot, and unloads
+				// for safety if the new title can't be loaded.
 			}
 
 			// Route event with a copy of the payload
