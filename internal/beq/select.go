@@ -1,0 +1,439 @@
+package beq
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Select picks the BEQ for a file from the catalogue entries for its title.
+//
+// Filters (a candidate failing one never loads): placeholder without filters, blacklisted author, a fix that
+// excludes it, a block by the user, codec, language, resolution-only notes, episode rules, edition.
+// Holds (a candidate that would win waits for approval instead of loading): author warnings, AI-made BEQs,
+// a blank BEQ for an edition file, and a tie the rules can't break.
+// Ranking (higher rung first): edition fit, resolution label, author order, most specific codec list,
+// tie-break words, a "version 2" note. If the best candidate is held, nothing loads.
+func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
+	if d == nil {
+		d = &Decisions{}
+	}
+	if d.Override != nil && d.Override.Mode == OverrideNever {
+		return Result{Status: StatusNever, Why: "You set this title to never load a BEQ", Candidates: listOnly(entries)}
+	}
+	entries = applyFixes(entries, d.Fixes)
+
+	if d.Override != nil && d.Override.Mode == OverridePin {
+		for i := range entries {
+			e := entries[i]
+			if e.ID != d.Override.EntryID {
+				continue
+			}
+			c := Candidate{Entry: e, OK: true, Reason: "pinned by you"}
+			if d.Override.Digest != "" && e.Digest != d.Override.Digest {
+				c.Hold = &Hold{Kind: HoldPinUpdated, Text: "The author updated the BEQ you pinned: approve it again"}
+				return Result{Status: StatusHeld, Held: &c, Why: c.Hold.Text, Candidates: listOnly(entries)}
+			}
+			return Result{Status: StatusOverridden, Chosen: &c.Entry, Codec: file.Codec, Why: "Pinned by you", Candidates: listOnly(entries)}
+		}
+		// the pinned entry is gone from the catalogue: fall back to the rules
+	}
+
+	codecs := []string{file.Codec}
+	if strings.TrimSpace(file.Codec) == "" {
+		codecs = file.CodecAlternatives
+	}
+	var last Result
+	for i, codec := range codecs {
+		r := selectFor(file, codec, entries, s, d)
+		r.Codec = codec
+		if r.Status != StatusNoMatch || i == len(codecs)-1 {
+			return r
+		}
+		last = r
+	}
+	if len(codecs) == 0 {
+		return Result{Status: StatusNoMatch, Why: "The audio track's format is unknown", Candidates: listOnly(entries)}
+	}
+	return last
+}
+
+func listOnly(entries []Entry) []Candidate {
+	out := make([]Candidate, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, Candidate{Entry: e})
+	}
+	return out
+}
+
+// applyFixes returns copies of the entries with the enabled fixes applied; excluded entries get no audio types
+// so they fail the codec check, and keep a marker in the note for the reason
+func applyFixes(entries []Entry, fixes []Fix) []Entry {
+	out := make([]Entry, len(entries))
+	copy(out, entries)
+	for i := range out {
+		out[i].AudioTypes = append([]string(nil), out[i].AudioTypes...)
+		for _, f := range fixes {
+			if !f.Enabled || f.EntryID != out[i].ID {
+				continue
+			}
+			switch f.Kind {
+			case FixRelabel:
+				out[i].Edition = f.Value
+			case FixExtraCodec:
+				if !containsFold(out[i].AudioTypes, f.Value) {
+					out[i].AudioTypes = append(out[i].AudioTypes, f.Value)
+				}
+			case FixExclude:
+				out[i].Note = excludedMarker + out[i].Note
+			}
+		}
+	}
+	return out
+}
+
+const excludedMarker = "\x00excluded\x00"
+
+func containsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(strings.TrimSpace(x), strings.TrimSpace(s)) {
+			return true
+		}
+	}
+	return false
+}
+
+// rank positions, higher is better
+const (
+	rkEpisode = iota
+	rkEditionKind
+	rkEditionShared
+	rkEditionExtra
+	rkRes
+	rkAuthor
+	rkSpecific
+	rkSoft
+	rkVersion
+	rkLen
+)
+
+var rungNames = [rkLen]string{"episode", "edition", "edition", "edition", "resolution label", "author order",
+	"most specific codec list", "tie-break words", "version note"}
+
+func selectFor(file File, codec string, entries []Entry, s Settings, d *Decisions) Result {
+	fileCut := FileCut(file.Edition)
+	fileSoft := ParseLabel(fileSoftText(file)).Soft
+	order := normList(s.AuthorOrder)
+	black := normList(s.Blacklist)
+	langs := file.Languages
+	if len(langs) == 0 {
+		// unknown track language: prefer English BEQs if there are any for this codec
+		for _, e := range entries {
+			if containsFold(e.AudioTypes, codec) && e.lang() == "English" {
+				langs = []string{"English"}
+				break
+			}
+		}
+	}
+
+	cands := make([]Candidate, 0, len(entries))
+	for _, e := range entries {
+		c := Candidate{Entry: e}
+		c.Reason, c.OK, c.Hold, c.Rank = judge(&c.Entry, file, codec, fileCut, fileSoft, langs, order, black, s, d)
+		cands = append(cands, c)
+	}
+
+	ok := []*Candidate{}
+	for i := range cands {
+		if cands[i].OK {
+			ok = append(ok, &cands[i])
+		}
+	}
+	if len(ok) == 0 {
+		return Result{Status: StatusNoMatch, Why: noMatchWhy(codec, cands), Candidates: cands}
+	}
+	sort.SliceStable(ok, func(i, j int) bool { return greater(ok[i].Rank, ok[j].Rank) })
+	best := ok[0]
+
+	// who lost, and on which rung
+	for _, c := range ok[1:] {
+		c.Reason = "lost on " + rungNames[firstDiff(best.Rank, c.Rank)]
+	}
+
+	// a tie the rules can't break
+	ties := []Entry{}
+	for _, c := range ok[1:] {
+		if equal(c.Rank, best.Rank) {
+			ties = append(ties, c.Entry)
+		}
+	}
+	if len(ties) > 0 {
+		pick, decided := tieDecision(best, ok, d)
+		if !decided {
+			all := append([]Entry{best.Entry}, ties...)
+			best.Hold = &Hold{Kind: HoldTie, Text: fmt.Sprintf("%d BEQs tie on every rule: pick one", len(all))}
+			best.Reason = "tied"
+			for _, c := range ok[1:] {
+				if equal(c.Rank, best.Rank) {
+					c.Reason = "tied"
+				}
+			}
+			return Result{Status: StatusHeld, Held: best, Ties: all, Why: best.Hold.Text, Candidates: cands}
+		}
+		best = pick
+	}
+
+	if best.Hold != nil {
+		return Result{Status: StatusHeld, Held: best, Why: best.Hold.Text, Candidates: cands}
+	}
+	best.Reason = "chosen"
+	chosen := best.Entry
+	return Result{Status: StatusLoads, Chosen: &chosen, Why: winWhy(best, ok), Candidates: cands}
+}
+
+// tieDecision: the user may already have picked one of the tied BEQs (an approval of a tie hold)
+func tieDecision(best *Candidate, ok []*Candidate, d *Decisions) (*Candidate, bool) {
+	for _, c := range ok {
+		if !equal(c.Rank, best.Rank) {
+			continue
+		}
+		if x, found := d.decision(&c.Entry); found && x.Approved {
+			return c, true
+		}
+	}
+	return nil, false
+}
+
+func fileSoftText(f File) string {
+	return f.Edition + " " + f.FileName
+}
+
+func normList(l []string) []string {
+	out := []string{}
+	for _, a := range l {
+		a = strings.ToLower(strings.TrimSpace(a))
+		if a != "" && a != "none" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func authorRank(author string, order []string) int {
+	a := strings.ToLower(strings.TrimSpace(author))
+	for i, p := range order {
+		if p == a {
+			return i
+		}
+	}
+	return len(order)
+}
+
+// judge applies the filters and holds to one entry and computes its rank
+func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool, langs, order, black []string,
+	s Settings, d *Decisions) (reason string, ok bool, hold *Hold, rank []int) {
+
+	if strings.HasPrefix(e.Note, excludedMarker) {
+		e.Note = strings.TrimPrefix(e.Note, excludedMarker)
+		return "excluded by a fix", false, nil, nil
+	}
+	if e.Filters != nil && len(e.Filters) == 0 {
+		return "placeholder without filters", false, nil, nil
+	}
+	if containsFold(black, e.Author) {
+		return "author is blacklisted", false, nil, nil
+	}
+	dec, decided := d.decision(e)
+	if decided && !dec.Approved {
+		return "blocked by you", false, nil, nil
+	}
+	if codec == "" || !containsFold(e.AudioTypes, codec) {
+		return fmt.Sprintf("made for %s; your track is %s", strings.Join(e.AudioTypes, "/"), orUnknown(codec)), false, nil, nil
+	}
+	if len(langs) > 0 && !containsFold(langs, e.lang()) {
+		return fmt.Sprintf("made for the %s track; yours is %s", e.lang(), strings.Join(langs, "/")), false, nil, nil
+	}
+
+	// TV: season and episode
+	episodeRank := 0
+	if file.Season > 0 && e.Season != "" {
+		if sn, err := strconv.Atoi(strings.TrimSpace(e.Season)); err == nil && sn != file.Season {
+			return fmt.Sprintf("made for season %d", sn), false, nil, nil
+		}
+		if eps := parseEpisodes(e.Episodes); len(eps) > 0 {
+			if file.Episode > 0 && !eps[file.Episode] {
+				return "made for other episodes", false, nil, nil
+			}
+			episodeRank = 1 // episode-specific beats season-wide
+		}
+	}
+
+	label := ParseLabel(e.Edition)
+	warn := warningText(e)
+
+	// resolution: an "only" note restricts it, and counts as its resolution label
+	resLabel := ""
+	switch {
+	case label.Soft["uhd"]:
+		resLabel = "uhd"
+	case label.Soft["1080p"]:
+		resLabel = "1080p"
+	}
+	if only := resolutionOnly(e.Edition + " | " + e.Note + " | " + warn); only != "" {
+		if file.Resolution != "" && only != file.Resolution {
+			return fmt.Sprintf("%s only; your file is %s", only, file.Resolution), false, nil, nil
+		}
+		resLabel = only
+	}
+
+	// episode notes on TV BEQs
+	if warn != "" && categorize(warn) == WarnEpisode && !episodeAllowed(warn, file.Episode) {
+		return "the author says not to use it for this episode", false, nil, nil
+	}
+
+	fit := fitEdition(label, fileCut)
+	if fit.kind == editionNoMatch {
+		return fmt.Sprintf("a different cut (%s)", strings.TrimSpace(e.Edition)), false, nil, nil
+	}
+
+	approved := decided && dec.Approved
+	// holds, most specific first
+	switch {
+	case approved:
+	case fit.kind == editionBlankForEdit && !(s.AutoApproveThreadCuts && threadConfirms(d, e, fileCut)):
+		hold = &Hold{Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
+			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition))}
+	case warn != "":
+		cat := categorize(warn)
+		switch {
+		case cat == WarnResolution && s.ApproveResolutionNotes:
+		case cat == WarnCodec && s.ApproveCodecNotes:
+		case cat == WarnEpisode:
+		default:
+			hold = &Hold{Kind: HoldWarning, Category: cat, Text: "Author warning: " + warn}
+		}
+	}
+	if hold == nil && !approved && s.HoldAI && IsAICreated(e) {
+		hold = &Hold{Kind: HoldAI, Text: "Made by the author's AI tool"}
+	}
+	if fit.kind == editionBlankForEdit && hold == nil {
+		fit.kind = editionMatch // approved or thread-confirmed: counts as a match for this cut
+	}
+
+	rank = make([]int, rkLen)
+	rank[rkEpisode] = episodeRank
+	rank[rkEditionKind] = fit.kind
+	rank[rkEditionShared] = fit.shared
+	rank[rkEditionExtra] = -fit.extra
+	switch {
+	case resLabel == "" || file.Resolution == "":
+	case resLabel == file.Resolution:
+		rank[rkRes] = 1
+	default:
+		rank[rkRes] = -1
+	}
+	rank[rkAuthor] = -authorRank(e.Author, order)
+	rank[rkSpecific] = -len(e.AudioTypes)
+	soft := 0
+	for w := range label.Soft {
+		if w != "uhd" && w != "1080p" && fileSoft[w] {
+			soft++
+		}
+	}
+	rank[rkSoft] = soft
+	if hasVersionNote(e) {
+		rank[rkVersion] = 1
+	}
+	return "", true, hold, rank
+}
+
+// threadConfirms: the BEQ thread says this blank BEQ is good for the file's cut
+func threadConfirms(d *Decisions, e *Entry, fileCut map[string]bool) bool {
+	if d == nil {
+		return false
+	}
+	for _, c := range d.ThreadCuts[e.ID] {
+		if fitEdition(ParseLabel(c), fileCut).kind == editionMatch {
+			return true
+		}
+	}
+	return false
+}
+
+func parseEpisodes(s string) map[int]bool {
+	out := map[int]bool{}
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if a, b, found := strings.Cut(p, "-"); found {
+			x, err1 := strconv.Atoi(strings.TrimSpace(a))
+			y, err2 := strconv.Atoi(strings.TrimSpace(b))
+			if err1 == nil && err2 == nil {
+				for i := x; i <= y; i++ {
+					out[i] = true
+				}
+			}
+			continue
+		}
+		if n, err := strconv.Atoi(p); err == nil {
+			out[n] = true
+		}
+	}
+	return out
+}
+
+func orUnknown(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "unknown"
+	}
+	return s
+}
+
+func greater(a, b []int) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] > b[i]
+		}
+	}
+	return false
+}
+
+func equal(a, b []int) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func firstDiff(a, b []int) int {
+	for i := range a {
+		if a[i] != b[i] {
+			return i
+		}
+	}
+	return rkLen - 1
+}
+
+func noMatchWhy(codec string, cands []Candidate) string {
+	if len(cands) == 0 {
+		return "No BEQ for this title"
+	}
+	for _, c := range cands {
+		if containsFold(c.Entry.AudioTypes, codec) {
+			return "BEQs exist for your track, but none fit: " + c.Reason
+		}
+	}
+	return fmt.Sprintf("No BEQ for your track (%s)", orUnknown(codec))
+}
+
+func winWhy(best *Candidate, ok []*Candidate) string {
+	if len(ok) == 1 {
+		return "Only BEQ for your track"
+	}
+	return "Won on " + rungNames[firstDiff(best.Rank, ok[1].Rank)]
+}

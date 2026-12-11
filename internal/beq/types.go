@@ -1,0 +1,256 @@
+// Package beq chooses which BEQ catalogue entry to load for a file. It holds the selection rules only: no I/O.
+// The caller supplies the catalogue entries for the title, the file's details, the settings and the user's
+// decisions (approvals, blocks, fixes and overrides), and gets back what to load, or why nothing loads.
+package beq
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+// Entry is a BEQ catalogue entry, as ezBEQ's search API returns it
+type Entry struct {
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Year        FlexInt   `json:"year"`
+	AudioTypes  []string  `json:"audioTypes"`
+	Author      string    `json:"author"`
+	Edition     string    `json:"edition"`
+	Note        string    `json:"note"`
+	Warnings    FlexList  `json:"warning"`
+	Language    string    `json:"language"`
+	Source      string    `json:"source"`
+	Digest      string    `json:"digest"`
+	MV          FlexFloat `json:"mv"`
+	TMDB        string    `json:"theMovieDB"`
+	ContentType string    `json:"content_type"`
+	Season      string    `json:"season"`
+	Episodes    string    `json:"episode"`
+	CreatedAt   FlexInt   `json:"created_at"`
+	UpdatedAt   FlexInt   `json:"updated_at"`
+	// Filters is only used to spot placeholder entries without any filter; nil means unknown
+	Filters []json.RawMessage `json:"filters,omitempty"`
+}
+
+// Label is a short description: author · edition · codecs
+func (e *Entry) Label() string {
+	ed := e.Edition
+	if strings.TrimSpace(ed) == "" {
+		ed = "blank"
+	}
+	s := e.Author + " · " + ed + " · " + strings.Join(e.AudioTypes, "/")
+	if l := e.lang(); l != "English" {
+		s += " · " + l
+	}
+	return s
+}
+
+func (e *Entry) lang() string {
+	l := strings.TrimSpace(e.Language)
+	if l == "" || strings.EqualFold(l, "unknown") {
+		return "English"
+	}
+	return l
+}
+
+// File is what is known about the playing (or scanned) file
+type File struct {
+	// Codec is the catalogue audio type of the track, e.g. "DTS:X", "LPCM 5.1". Empty when unknown.
+	Codec string
+	// CodecAlternatives are tried in order when Codec is empty (GoWatchIt's original guess-and-try logic)
+	CodecAlternatives []string
+	// Resolution is "uhd", "1080p" or "" (unknown, or below 1080p)
+	Resolution string
+	// Edition is the file's edition as Plex (or the file name) has it, e.g. "Extended Edition"; empty for plain
+	Edition string
+	// Languages the track may be in, as catalogue names ("English", "Japanese"). Empty: unknown.
+	// More than one when the code is ambiguous (Plex "zho" is Mandarin or Cantonese).
+	Languages []string
+	// FileName, used for tie-break words
+	FileName string
+	// Episode, for TV BEQs: season and episode number (0 = unknown)
+	Season, Episode int
+}
+
+// Settings that shape the selection
+type Settings struct {
+	// AuthorOrder: earlier is preferred; authors not listed come after all listed ones
+	AuthorOrder []string
+	// Blacklist: never loaded
+	Blacklist []string
+	// HoldAI holds BEQs marked "AI Created" for review
+	HoldAI bool
+	// AutoApproveThreadCuts lets a blank BEQ load for an edition file when the BEQ thread says it fits that cut
+	AutoApproveThreadCuts bool
+	// ApproveResolutionNotes / ApproveCodecNotes: category switches for warnings the rules already enforce
+	ApproveResolutionNotes bool
+	ApproveCodecNotes      bool
+}
+
+// FixKind of a manual fix on a catalogue entry
+type FixKind string
+
+const (
+	FixRelabel    FixKind = "relabel"     // treat the entry's edition as Value
+	FixExclude    FixKind = "exclude"     // never load the entry
+	FixExtraCodec FixKind = "extra_codec" // the entry is also valid for codec Value
+)
+
+// Fix is a manual correction of one catalogue entry
+type Fix struct {
+	EntryID string
+	Kind    FixKind
+	Value   string
+	Enabled bool
+}
+
+// OverrideMode for one title
+type OverrideMode string
+
+const (
+	OverrideAuto  OverrideMode = ""
+	OverridePin   OverrideMode = "pin"
+	OverrideNever OverrideMode = "never"
+)
+
+// Override is the user's choice for one title
+type Override struct {
+	Mode    OverrideMode
+	EntryID string
+	Digest  string // the version that was pinned; a changed digest asks again
+}
+
+// Decision on a held BEQ, keyed by entry ID and valid for one digest only (an updated BEQ asks again)
+type Decision struct {
+	Approved bool // false = blocked
+	Digest   string
+}
+
+// Decisions are the user's choices that apply to this selection
+type Decisions struct {
+	ByEntry  map[string]Decision // approvals and blocks
+	Fixes    []Fix
+	Override *Override
+	// ThreadCuts: entry ID -> cut labels the BEQ thread confirms a blank BEQ is good for
+	ThreadCuts map[string][]string
+}
+
+func (d *Decisions) decision(e *Entry) (Decision, bool) {
+	if d == nil || d.ByEntry == nil {
+		return Decision{}, false
+	}
+	x, ok := d.ByEntry[e.ID]
+	if !ok || x.Digest != e.Digest {
+		return Decision{}, false
+	}
+	return x, true
+}
+
+// Status of a selection
+type Status string
+
+const (
+	StatusLoads      Status = "Loads"
+	StatusHeld       Status = "Held"
+	StatusNoMatch    Status = "No match"
+	StatusOverridden Status = "Overridden"
+	StatusNever      Status = "Never"
+)
+
+// HoldKind says why a BEQ waits for review
+type HoldKind string
+
+const (
+	HoldWarning      HoldKind = "warning"
+	HoldAI           HoldKind = "ai"
+	HoldBlankEdition HoldKind = "blank_edition"
+	HoldTie          HoldKind = "tie"
+	HoldPinUpdated   HoldKind = "pin_updated"
+)
+
+// Hold is a reason a candidate can't load without approval
+type Hold struct {
+	Kind     HoldKind
+	Category WarningCategory // for warnings
+	Text     string
+	// RelabelTo: for blank_edition, the edition an approval relabels the entry to
+	RelabelTo string
+}
+
+// Candidate is one catalogue entry with the verdict on it
+type Candidate struct {
+	Entry  Entry
+	OK     bool   // passed every filter (it may still be held)
+	Reason string // why it was rejected, or why it lost / won
+	Hold   *Hold
+	Rank   []int `json:"-"`
+}
+
+// Result of a selection
+type Result struct {
+	Status     Status
+	Chosen     *Entry // what loads (Loads, Overridden)
+	Codec      string // the codec the match was made for
+	Why        string
+	Held       *Candidate // the best candidate, when it waits for review
+	Ties       []Entry    // for a tie hold: the tied entries
+	Candidates []Candidate
+}
+
+// FlexInt accepts a JSON number or a string
+type FlexInt int64
+
+func (f *FlexInt) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		*f = FlexInt(i)
+		return nil
+	}
+	if x, err := strconv.ParseFloat(s, 64); err == nil {
+		*f = FlexInt(int64(x))
+		return nil
+	}
+	*f = 0
+	return nil
+}
+
+// FlexFloat accepts a JSON number or a string
+type FlexFloat float64
+
+func (f *FlexFloat) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	x, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil {
+		*f = 0
+		return nil
+	}
+	*f = FlexFloat(x)
+	return nil
+}
+
+// FlexList accepts a JSON list of strings or one string
+type FlexList []string
+
+func (f *FlexList) UnmarshalJSON(b []byte) error {
+	var l []string
+	if err := json.Unmarshal(b, &l); err == nil {
+		*f = l
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		if strings.TrimSpace(s) == "" {
+			*f = nil
+		} else {
+			*f = []string{s}
+		}
+		return nil
+	}
+	*f = nil
+	return nil
+}

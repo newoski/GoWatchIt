@@ -1,0 +1,3299 @@
+[
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "6cf03d1eff5a728a94d30ed49087717c110dca0db7e0afb8dbcb7bacd98ac65c",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "72",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Batman v Superman: Dawn of Justice",
+"year": "2016",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "-1.0",
+"edition": "Extended",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "209112",
+"digest": "4311129cc94f3ec2e0f923d24a29740dcb4b274899a2a78e1a8438a936eb4228",
+"created_at": 1543898641,
+"updated_at": 1618268359,
+"id": "153",
+"filters": [
+0,
+0
+]
+},
+{
+"title": "Batman v Superman: Dawn of Justice",
+"year": "2016",
+"audioTypes": [
+"DD+ Atmos",
+"DTS-HD HR 5.1",
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "6.5",
+"edition": "Extended",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "209112",
+"digest": "6aaabd7350369eb4880ca0c5c7626ff162d7551ea032d7c8a25eef120e64dca0",
+"created_at": 1543898641,
+"updated_at": 1618268359,
+"id": "154",
+"filters": [
+0,
+0
+]
+},
+{
+"title": "Black Panther: Wakanda Forever",
+"year": "2022",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "3.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "505642",
+"digest": "d25d08c336050d1410eaac49b68700e823ce876c15dd00c9b085d4ee972debdb",
+"created_at": 1675275316,
+"updated_at": 1675275316,
+"id": "183",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "This is ONLY for the Atmos track!!! If you use this BEQ with the DTS-HD track, you are risking breaking your system!!!",
+"mv": "-3.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "137113",
+"digest": "d95e8093b21dd3e118652d8694d24fe7495c62540aea9dfa33d1b32ba0ffb90a",
+"created_at": 1657037551,
+"updated_at": 1657216563,
+"id": "378",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "5.5",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "9323",
+"digest": "2007930ad359d6eef3446a2268a1ddc03a63b92ece57dabffa88c0797a2f2b48",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "481",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Iron Man",
+"year": "2008",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1726",
+"digest": "bfc632ee4e8a9809a17bd94ae72f1af45a4144f4b03629d6a1c98c15ca511eca",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "633",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Iron Man",
+"year": "2008",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "-0.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1726",
+"digest": "347bb0b11be9fc9260a926e45d1b05aa9bbeda4c043835c434c486d6e0429c7b",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "634",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Casino Royale",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "-1.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36557",
+"digest": "038cd8010a02149ee34c1b2f58734d28938b7c22543223136bd583028f4acf68",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "651",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"DTS:X"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "49b73bd464260bd0e27eec74d3fc06cce542697bbd8b9f2fbc85155c9dcbb0b7",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "686",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"DTS-HD MA 7.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "2c00a811db9d0fd3c508a7e396eb29484a8be1c2a2df1078ad5272d3e243858b",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "687",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Krampus",
+"year": "2015",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "287903",
+"digest": "8faf22c24108168f0f5e9f0922176fec07dea2b7a180dd42c2217d6a3f50ec71",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "722",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Batman",
+"year": "2022",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "414906",
+"digest": "51ecd37a1ab03665bab28d31d5193a72a08dab0fb95d7d0fad737253892065e4",
+"created_at": 1654198754,
+"updated_at": 1654198754,
+"id": "1236",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Batman",
+"year": "2022",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "6.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "HBO Max",
+"theMovieDB": "414906",
+"digest": "08e6983d3d8f3523ed1b5f3a1dac79f0c681f77f02d34ddfd48ec96c58cbd8f1",
+"created_at": 1650316000,
+"updated_at": 1650316000,
+"id": "1237",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Batman",
+"year": "2022",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "2.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Movies Anywhere",
+"theMovieDB": "414906",
+"digest": "b0eb36aa76d325e8b920ba74c1f118a5b56f4b0e3fe9c9e38acec50feff90061",
+"created_at": 1650906403,
+"updated_at": 1650906403,
+"id": "1238",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "b7b3c0193f721857f86e36e8f34478f78abc7f20cfdee2334f9bfd6a785de55e",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "1380",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Nightmare Before Christmas",
+"year": "1993",
+"audioTypes": [
+"DTS-HD MA 7.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "4",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9479",
+"digest": "cdfb3fac832a5ae428929f6c07e72e36afc12fedb6ae7a7f84087d84f923843a",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "1457",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "4.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "d18ce7ad36419304732d38de6f84fc07aeee7bb4ff53d30b4a4098052d901289",
+"created_at": 1543898641,
+"updated_at": 1635717691,
+"id": "1517",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS:X"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "5.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "2dc41414acd3a9759c71b7e1518892b0bfdba13bf8e37ba6dc4d25465d85b186",
+"created_at": 1631585739,
+"updated_at": 1631585739,
+"id": "1518",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "X-Men: The Last Stand",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 6.1"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "-1.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36668",
+"digest": "2dad48b02d30293086404a28e60260b4a28a0b8de085e9dcf12a298a91c7ef20",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "1716",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "3.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "791373",
+"digest": "86d18372f067b5375d63f105380f2c99a263b9cc7597edfe58bed76c4b1dbca3",
+"created_at": 1543898641,
+"updated_at": 1631123629,
+"id": "1727",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "aron7awol",
+"warning": "",
+"mv": "7.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "HBO Max",
+"theMovieDB": "791373",
+"digest": "b3de4cf19d689810a4132f7cddade041f5bd25ca17c1507de0bf3d136e10b8e4",
+"created_at": 1543898641,
+"updated_at": 1616095440,
+"id": "1728",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "TV",
+"author": "aron7awol",
+"warning": "",
+"season": "1",
+"episode": "",
+"mv": "4",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "6a2ef368ccba6e83c09a084392c8b287de15dc1fdb136467de2c65d8e96725b2",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "1883",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "aron7awol",
+"warning": "",
+"season": "2",
+"episode": "",
+"mv": "4",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Amazon",
+"theMovieDB": "67198",
+"digest": "ff281887e58650a2bc9f1ba3107b450a92eea255b4b831a6c66f69615fd3256e",
+"created_at": 1543898641,
+"updated_at": 1611984156,
+"id": "1884",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "aron7awol",
+"warning": "",
+"season": "3",
+"episode": "",
+"mv": "3.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Amazon",
+"theMovieDB": "67198",
+"digest": "8e59a13db33bf741823554094cb3d778e8d7fad6e50270df8e9ed2f62961666e",
+"created_at": 1647276116,
+"updated_at": 1647276116,
+"id": "1885",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "aron7awol",
+"warning": "Episode 11 is HOT natively. Do NOT apply this BEQ to it!",
+"season": "4",
+"episode": "1,2,3,4,5,6,7,8,9,10,12,13",
+"mv": "2.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Amazon",
+"theMovieDB": "67198",
+"digest": "59195769cb53b5bb89709edf2b5bc42fbce6946d3e6983ccd37b6525a1a328ee",
+"created_at": 1647276116,
+"updated_at": 1647276116,
+"id": "1886",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "The 13th Warrior",
+"year": "1999",
+"audioTypes": [
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Streaming",
+"theMovieDB": "1911",
+"digest": "6bdf937c5bf6da999745685f83162027e8a2286db35d39f1f28171b0f925e8f2",
+"created_at": 1691833081,
+"updated_at": 1691833081,
+"id": "2087",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The 13th Warrior",
+"year": "1999",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "French Blu-Ray",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1911",
+"digest": "3632af009af726360a1ad8544afb230f7c58e1748ec344dbbe447536037e77c2",
+"created_at": 1642312077,
+"updated_at": 1642312077,
+"id": "2088",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The 13th Warrior",
+"year": "1999",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "German Blu-Ray",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1911",
+"digest": "12ce6c8ee07a0bb4a9686f75a4a2acd2a57e32c8ac2e3f907a96a603107f9497",
+"created_at": 1642312077,
+"updated_at": 1642312077,
+"id": "2089",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Director's Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "d625f5d3a39a06dad2b51487fe18adb4c9471056681c37eb66393c23cdc5856f",
+"created_at": 1646563739,
+"updated_at": 1690004457,
+"id": "2254",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Theatrical Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "75ba793883ee34951ef778d94d571b53c1e332903683ebb743357f9fbd04aab2",
+"created_at": 1646563739,
+"updated_at": 1646563739,
+"id": "2255",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "DO NOT USE UNTIL AFTER 40 SECONDS",
+"mv": "0",
+"edition": "",
+"note": "This is actually Edge of Tomorrow AFTER 40 seconds...",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "137113",
+"digest": "1f10a2e837ed48a6dd15e521a17f5ea69bd271893b338c8b782d66a668ba9c72",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "2281",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Batman v Superman: Dawn of Justice",
+"year": "2016",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Theatrical Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "209112",
+"digest": "d7466ce04cdbb8efe275cdd90a4d6a0de83d78235b2b114141ab5795e73c422c",
+"created_at": 1681008505,
+"updated_at": 1681067973,
+"id": "2660",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Batman v Superman: Dawn of Justice",
+"year": "2016",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Ultimate Edition",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "209112",
+"digest": "cac21be4fde5a5ef42eb3d195dcb76c9e1dc6428b1811eb9eb3c82ab9cc279dc",
+"created_at": 1642113711,
+"updated_at": 1681067973,
+"id": "2661",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Black Panther: Wakanda Forever",
+"year": "2022",
+"audioTypes": [
+"Atmos",
+"DTS-HD MA 7.1",
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "505642",
+"digest": "94f169fdbae947d8aa7bf530f6614ac3cd734a13036c2aeb7b313a169a00858f",
+"created_at": 1675189206,
+"updated_at": 1680763656,
+"id": "2823",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Batman",
+"year": "2022",
+"audioTypes": [
+"Atmos",
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "414906",
+"digest": "db3931f900360d4f4dfbfd299ab2f72923ec34de65e7df736d951ff47cad090c",
+"created_at": 1652610438,
+"updated_at": 1690670030,
+"id": "3049",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Casino Royale",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 5.1",
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36557",
+"digest": "4d79ba37479319995fda027cb78e1c1763311d4538aad80b8dd9741b88b8c558",
+"created_at": 1642113711,
+"updated_at": 1696152142,
+"id": "3172",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Charlie's Angels",
+"year": "2000",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "4327",
+"digest": "85c1da1ee79dfc40c9874811519119757dd8242355ab069b62b14feeb8e09f71",
+"created_at": 1642113711,
+"updated_at": 1690598841,
+"id": "3203",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Charlie's Angels",
+"year": "2000",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "version 2",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "4327",
+"digest": "7a5e1bacfb47ade49194ad10af3fefd5852295e7fd3f6f4a43aa4806fe90eeab",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "3204",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Charlie's Angels",
+"year": "2000",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "4327",
+"digest": "d83cc1ea4ba6fc54dcabfb64e924a1754893cbe12d9cb5ac989f8461bcbe2f39",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "3205",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Close Encounters of the Third Kind",
+"year": "1977",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Director's Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "840",
+"digest": "e98db81f5c3580c031403c63f05be2b8bcb2b036bc63deb0e603788b51fb49f0",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "3282",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Close Encounters of the Third Kind",
+"year": "1977",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "DC+SE+TC",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "840",
+"digest": "e98db81f5c3580c031403c63f05be2b8bcb2b036bc63deb0e603788b51fb49f0",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "3283",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Close Encounters of the Third Kind",
+"year": "1977",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Theatrical Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "840",
+"digest": "e98db81f5c3580c031403c63f05be2b8bcb2b036bc63deb0e603788b51fb49f0",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "3284",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Con Air",
+"year": "1997",
+"audioTypes": [
+"LPCM 5.1",
+"DD+ 5.1",
+"DD 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1701",
+"digest": "967bd6159d26879f433d8fc4feedfea2214a3d326719b4f8d2a7ae82a07715ed",
+"created_at": 1642113711,
+"updated_at": 1695238403,
+"id": "3354",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "UHD",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "137113",
+"digest": "5db2188c55bb7f7217feb42d615aac0bca9f8714cc5ee98ea92e2e3951e905fe",
+"created_at": 1656987614,
+"updated_at": 1656987614,
+"id": "3992",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "DO NOT USE WITH BLU-RAY. Lossy Streamed Atmos only",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Streaming",
+"theMovieDB": "137113",
+"digest": "5519b3145d226ca969fe11ca5cbc9b6c3d3057ae9c776432c26a1aacf0b12184",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "3993",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"DTS-HD MA 5.1",
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "137113",
+"digest": "94366d8c32bcee9e8cca56dc6048a72764449e24dba450fa81853dc874d41358",
+"created_at": 1642113711,
+"updated_at": 1687344829,
+"id": "3994",
+"filters": []
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9323",
+"digest": "fde8abd52097cdad0d2267d2fb1930197af5b4546f274bceef68a5ef22910941",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "4536",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "9323",
+"digest": "5dfb4e59972abc8d913139e630a61537b406edecff4c1082a5028a425a5cc2ec",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "4537",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Streaming",
+"theMovieDB": "9323",
+"digest": "bbd499dd047fc8b929327bbe4bd7d7b08a9f8c6dfa153be3bca2f5abd631dbfd",
+"created_at": 1678130806,
+"updated_at": 1678130806,
+"id": "4538",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"LPCM 2.0"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "9323",
+"digest": "2edabfc971482abe399430f487a80af6554f21acbac82f6a2d4261b636412194",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "4539",
+"filters": [
+0,
+0
+]
+},
+{
+"title": "Home Alone",
+"year": "1990",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "UHD ONLY - DO NOT USE ON BLU-RAY",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "UHD",
+"theMovieDB": "771",
+"digest": "a1ec72656b1d11dae983a487e789ed32e663b8a85d48243f016ef75eb50ea758",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "4969",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Iron Man",
+"year": "2008",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1726",
+"digest": "c70df2568de4eed27fdeb0cf2d05cf2d0f66764e11a3a23bd24a6524466efc72",
+"created_at": 1656928434,
+"updated_at": 1656928434,
+"id": "5303",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DD 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "734d60083f49e1482c399587d3bfcd9dbb9b91d57de508383acbdc5a8ee24cdf",
+"created_at": 1642312077,
+"updated_at": 1647222727,
+"id": "5359",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Streaming",
+"theMovieDB": "9654",
+"digest": "d629aed7a6bb0eccd7090efb75d255d2629d42d5dd0e9a1c3f290cc760d8052a",
+"created_at": 1677091322,
+"updated_at": 1677091322,
+"id": "5360",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "31f2f053b03e42670b5995bce6c47a476168bad2419bd7327ee1819d93757c4d",
+"created_at": 1642312077,
+"updated_at": 1665168542,
+"id": "5361",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "UHD",
+"note": "UHD",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "757b257a53078054cf233ea91e3f7997a87263bf34c0e739daa62fccf3793dea",
+"created_at": 1684521462,
+"updated_at": 1684521462,
+"id": "5362",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"TrueHD 5.1",
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "Russian Blu-Ray ONLY!",
+"mv": "0",
+"edition": "Russian Blu-Ray",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "a3ef471867a0e5d4d4d92b00e62ce595ec6e688f38599cccfcb26aa73515dc46",
+"created_at": 1665168542,
+"updated_at": 1665182783,
+"id": "5363",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Streaming",
+"theMovieDB": "329",
+"digest": "ecf5489ec13c7ff717de6e664b040ac8590b033850c329f815fc5e73d264188e",
+"created_at": 1680833999,
+"updated_at": 1680833999,
+"id": "5471",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"DTS-HD MA 7.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "04ab8d4c644c95f44f15ba504ef0375f7cbaeb5e9f73c15132ec01299152a6c8",
+"created_at": 1680838518,
+"updated_at": 1680838518,
+"id": "5472",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"DTS:X"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "2fd1b4ed7763c79567b67936daa6910c28f0879be5ebbb055f5f798aaba4264f",
+"created_at": 1645264248,
+"updated_at": 1680838518,
+"id": "5473",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Krampus",
+"year": "2015",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "The Naughty Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "287903",
+"digest": "26fc741dd54101afb27b33ad002ddafd3ba2725f2fd72dad20e251b44f2019cb",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "5636",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Krampus",
+"year": "2015",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "287903",
+"digest": "94970a7d5441a9ecdeb41001dcf23e82f423da4857dc623e9b6059c1157c1a58",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "5637",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Mulholland Drive",
+"year": "2001",
+"audioTypes": [
+"DD+ 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Streaming",
+"theMovieDB": "1018",
+"digest": "2b2bf50568b1c99e966b1b1cdb99e0e4e22c217a62e1eab2293d8985d5a2ab21",
+"created_at": 1678817727,
+"updated_at": 1678817727,
+"id": "6254",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Mulholland Drive",
+"year": "2001",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "BLU-RAY ONLY",
+"mv": "0",
+"edition": "Blu-Ray",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1018",
+"digest": "71477e8686aee459d3e5308a5143a0c50f6024fb15acab9308f1e1b0e52dd371",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "6255",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Mulholland Drive",
+"year": "2001",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "UHD ONLY",
+"mv": "0",
+"edition": "UHD",
+"note": "UHD",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1018",
+"digest": "f25473985712e263dfb89e7ce34940d9444bd066fb7561ec9944da4a7a0df660",
+"created_at": 1642113711,
+"updated_at": 1655521928,
+"id": "6256",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Nightmare Before Christmas",
+"year": "1993",
+"audioTypes": [
+"TrueHD 7.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9479",
+"digest": "f53ffe9ffcf29c9336abbd213d42acc22b94f0009de109507bf52deedd46edc7",
+"created_at": 1667331186,
+"updated_at": 1667331186,
+"id": "6522",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS-HD MA 4.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "76e4550cd96ea0418e3179900f3ffb72c73520657a39da563073b1eab2d410d3",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "8195",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "700ed23e55fa573a8e87cf8bdf1c7ddfe1f675fa5c188668a3d9fef8e8be59c3",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "8196",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS:X"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "fff5ba665ff74bdc3e939b60b06f3967feb92a11271bb49e41e779cced60b619",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "8197",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Thing",
+"year": "1982",
+"audioTypes": [
+"DTS:X"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "Has some PEQs above 35Hz. Not tested by me",
+"mv": "0",
+"edition": ">35Hz",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1091",
+"digest": "7b8222c33a3b19ceccbef1ec2953857385760116b3029067d813bfbde516159f",
+"created_at": 1642113711,
+"updated_at": 1675303928,
+"id": "8198",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "X-Men: The Last Stand",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 6.1"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36668",
+"digest": "4f1a1c6b6a362da490772bc84c4e297bf2f77fd19d143a75794fb7ceafe99f5b",
+"created_at": 1642113711,
+"updated_at": 1686192502,
+"id": "8881",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "791373",
+"digest": "1273d5d1bdb5b2fb0fb65f4699ff36bc44bad05896adf09797736e55fd235061",
+"created_at": 1642113711,
+"updated_at": 1642113711,
+"id": "8918",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Disc 1",
+"note": "[Disc 1]",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "791373",
+"digest": "ca93e8c1b3c3a357c6b78c88d3bd8ff5a5e41d23e08ee41ff7ea642a00eb05f6",
+"created_at": 1642113711,
+"updated_at": 1676601082,
+"id": "8919",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mobe1969",
+"warning": "",
+"mv": "0",
+"edition": "Disk 2",
+"note": "[Disc 2]",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "791373",
+"digest": "20d208d3ddb658fce9aec57f8ac5dc3e799b9735ef4af12a72ea6746ded91255",
+"created_at": 1642113711,
+"updated_at": 1676601082,
+"id": "8920",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "TV",
+"author": "mobe1969",
+"warning": "",
+"season": "1",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "d3e394138b94c718171c3f326f5ba3b91c967620d05ccd4ff0156cc61ffd9131",
+"created_at": 1682537405,
+"updated_at": 1682537405,
+"id": "9924",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "TV",
+"author": "mobe1969",
+"warning": "",
+"season": "2",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "bda030203becad2bcca27b74e34ad8df4e2d9c7610bf0d5d90c0a5177027ae49",
+"created_at": 1682537405,
+"updated_at": 1682537405,
+"id": "9925",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "TV",
+"author": "mobe1969",
+"warning": "",
+"season": "3",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "ab5c6c619b6a4240baae439de965b50637a97a6b280581025c5f070ee6db6853",
+"created_at": 1682537405,
+"updated_at": 1682537405,
+"id": "9926",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "TV",
+"author": "mobe1969",
+"warning": "",
+"season": "4",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "c2531c151c7bd62a5a6cd51b52ea67e136df2b6ce9aff436233b31be279306d9",
+"created_at": 1682537405,
+"updated_at": 1682537405,
+"id": "9927",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "halcyon888",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "751311c0b9e48e650ef96f84d6d26fc838e4304947291a55ba7a5a487cc59748",
+"created_at": 1714759643,
+"updated_at": 1714759643,
+"id": "10466",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Italian Job",
+"year": "2003",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "halcyon888",
+"warning": "",
+"mv": "0",
+"edition": "UHD",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9654",
+"digest": "5760fa11b35e8deca82b1fc400c9055f3ded5ecae348c55d70f2f311effd0b38",
+"created_at": 1685204104,
+"updated_at": 1685204104,
+"id": "10559",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Zack Snyder's Justice League",
+"year": "2021",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "halcyon888",
+"warning": "",
+"mv": "7.0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "HBOMax",
+"theMovieDB": "791373",
+"digest": "89d0007e83217a0f4f6d564e533cbee4862d2b46ce05c3ba1c57530d1ecd2ecc",
+"created_at": 1682898955,
+"updated_at": 1682898955,
+"id": "10593",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "-1.0",
+"edition": "Special Edition / Theatrical Cut",
+"note": "Theatrical Cut (-1.5 MV)",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "",
+"digest": "3f440c5b08c7b6d044b861141b415e336b60e48e3581e8801a5865b41e5e3944",
+"created_at": 1710602839,
+"updated_at": 1710603391,
+"id": "10756",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Ghost in the Shell",
+"year": "1995",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "5.0",
+"edition": "English",
+"note": "Ultra HD Blu-ray\u2122",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "9323",
+"digest": "b936bddb46705f950acec120470baf4149a08514f03268ffe219a3b95f6debc8",
+"created_at": 1787966582,
+"updated_at": 1787974567,
+"id": "10849",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "-5.0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "621388c8d2d418e7b634f3d0415a3106771b1bdb74403ed7443f8b4935f8202a",
+"created_at": 1714784272,
+"updated_at": 1717257718,
+"id": "10854",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"DD+"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "-3.5",
+"edition": "",
+"note": "+4dB Dialnorm Compensation",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "b335ce1b941df3fd7c77f654dddaceee17057493897211ddaa62b992e894815a",
+"created_at": 1717473514,
+"updated_at": 1717473514,
+"id": "10855",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Krampus",
+"year": "2015",
+"audioTypes": [
+"Atmos",
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "5.5",
+"edition": "Naughty Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "287903",
+"digest": "529418d8d593faa081e5cbb7c969f6d7c7534f630932e569d5db0a01f5a2d144",
+"created_at": 1702601176,
+"updated_at": 1702601176,
+"id": "10906",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "X-Men: The Last Stand",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 6.1"
+],
+"content_type": "film",
+"author": "t1g8rsfan",
+"warning": "",
+"mv": "-1.5",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36668",
+"digest": "9d647fc4595cf7e9109c54e23d35c8385dd1fa767f7dfe3240fcf1e5d5586f9b",
+"created_at": 1717648434,
+"updated_at": 1717648434,
+"id": "11135",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "Special Edition",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "5f79baef969642e0808c154cfe10f3b48635561555d961bc85852f3d524ad430",
+"created_at": 1710618774,
+"updated_at": 1711989231,
+"id": "11260",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "Theratrical Cut",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "5f79baef969642e0808c154cfe10f3b48635561555d961bc85852f3d524ad430",
+"created_at": 1710618774,
+"updated_at": 1710618774,
+"id": "11261",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Aliens",
+"year": "1986",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "Special Edition",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "679",
+"digest": "5b3f6824d64e2a1d72174a3b1b008c6747b07dcfd0132a7be09f9504c0f113a0",
+"created_at": 1703612223,
+"updated_at": 1703612223,
+"id": "11262",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "The Batman",
+"year": "2022",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "414906",
+"digest": "30fff6dd9848ac35687e1458438659eef01db15d48374094c3d47eb1e93f47d6",
+"created_at": 1713836510,
+"updated_at": 1713836510,
+"id": "11369",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "A Complete Unknown",
+"year": "2024",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "661539",
+"digest": "c9b42bca3d843d406f43ea059f55a59e53ae24c9043eb6eb6b0929e6d86dff6a",
+"created_at": 1740519543,
+"updated_at": 1740519543,
+"id": "11388",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Con Air",
+"year": "1997",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1701",
+"digest": "41fdbfd4b78740c8ecf3192f73982a37357a57252f06ae76e9e6f3315b9f7a8f",
+"created_at": 1740346237,
+"updated_at": 1740346237,
+"id": "11412",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"Atmos",
+"DD+ Atmos",
+"DD+"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "ENG/JAP",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "479969926c494d5360eaedc7bd00a53d987a972a471c2325eff4c264227d0761",
+"created_at": 1714615167,
+"updated_at": 1717201673,
+"id": "11575",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Iron Man",
+"year": "2008",
+"audioTypes": [
+"Atmos",
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1726",
+"digest": "18e81160a51bd0413b1ffe75a2bbf076eecec7ab757226af4ecd4c0eca262484",
+"created_at": 1712618581,
+"updated_at": 1712618581,
+"id": "11662",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"Atmos",
+"DTS:X"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "7859f091e0706b4b14cd61eb5c9f905e2e85eddf182d064c67dcc67b25f1fa5d",
+"created_at": 1749912512,
+"updated_at": 1749912512,
+"id": "11681",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Mulholland Drive",
+"year": "2001",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "kaelaria",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1018",
+"digest": "e2dee750332982af91252ee45f0b991be5218204920f193a2fa4de62c667bc48",
+"created_at": 1719684803,
+"updated_at": 1719684803,
+"id": "11798",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "kaelaria",
+"warning": "",
+"season": "01",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "8473d070599ce90c0fa3e791a6315132c38257541c7dba2fead004e2fca6e060",
+"created_at": 1716785350,
+"updated_at": 1795189528,
+"id": "12423",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "kaelaria",
+"warning": "",
+"season": "02",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "d6207b0d53d1b7a1232b23329b28060ce13121c23ba16a4f660492b4eb6613da",
+"created_at": 1716785350,
+"updated_at": 1795189528,
+"id": "12424",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "kaelaria",
+"warning": "",
+"season": "03",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "368a1e41b6d2f71fc1e6293a0425403d0df53d653196b1aaba3c34b6cfee050a",
+"created_at": 1716785350,
+"updated_at": 1795189528,
+"id": "12425",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "kaelaria",
+"warning": "",
+"season": "04",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "56daae951471d67f61eda02dee5396739ea8ca13585abfa2591ac81905cf9401",
+"created_at": 1716785350,
+"updated_at": 1795207909,
+"id": "12426",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Star Trek: Discovery",
+"year": "2017",
+"audioTypes": [
+"DD+"
+],
+"content_type": "TV",
+"author": "kaelaria",
+"warning": "",
+"season": "05",
+"episode": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "67198",
+"digest": "bbd16045df70a8ec92571ebdbc6a8875b8abe18e6795bf38cedcac4c755c0aa0",
+"created_at": 1717100128,
+"updated_at": 1795189528,
+"id": "12427",
+"filters": [
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "A Complete Unknown",
+"year": "2024",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "4.0",
+"edition": "",
+"note": "Dialnorm Compensation: 4dB",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "661539",
+"digest": "1c188c5683c2472e7a083c7fa4fbe5128a590a3ad1578899a72b3524936f2a9a",
+"created_at": 1742224731,
+"updated_at": 1742224731,
+"id": "12503",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Charlie Wilson's War",
+"year": "2007",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "9.5",
+"edition": "UHD",
+"note": "AI Created",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "6538",
+"digest": "515ef41fe25bb7e1b58d970a15504292d324761183fe91eb01728b921fa19812",
+"created_at": 1793373055,
+"updated_at": 1793373055,
+"id": "12648",
+"filters": [
+0,
+0,
+0
+]
+},
+{
+"title": "Con Air",
+"year": "1997",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "2.5",
+"edition": "",
+"note": "Dialnorm Compensation: 4dB AI Created",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1701",
+"digest": "48db617e57eb812e2e1f25b28f15dd476251f33e794647d706b297a709d3ed7c",
+"created_at": 1795035040,
+"updated_at": 1795035040,
+"id": "12665",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "-5.0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "92d432fff8e5969bf200a002a038802c5e8d21ad53d255ee0a4cb13057368793",
+"created_at": 1714569164,
+"updated_at": 1714772491,
+"id": "12796",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Home Alone",
+"year": "1990",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "3.5",
+"edition": "UHD",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "771",
+"digest": "83fce520aaf8787f5ff19c09fb72f7d3f31930b66622e040372f88a829d17cb7",
+"created_at": 1733370280,
+"updated_at": 1733370280,
+"id": "12835",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "5482dd0029c87d1f090e6e432b4d420ad292276f23c773a4062893cf70b53bd2",
+"created_at": 1749856104,
+"updated_at": 1749856104,
+"id": "12889",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Mulholland Drive",
+"year": "2001",
+"audioTypes": [
+"DTS-HD MA 5.1"
+],
+"content_type": "film",
+"author": "remixmark",
+"warning": "",
+"mv": "2.5",
+"edition": "UHD",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1018",
+"digest": "c40439ea18353e05c9b08d63cccadb125c9d3cf68e52a2caf87552590217d317",
+"created_at": 1768338216,
+"updated_at": 1768338216,
+"id": "12998",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Batman v Superman: Dawn of Justice",
+"year": "2016",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "IMAX",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "209112",
+"digest": "a8a25398ee672385f11524db1945a40b9b1fc13dd7e8b412e319db05eb97d9ad",
+"created_at": 1744554526,
+"updated_at": 1744554526,
+"id": "14209",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Charlie's Angels",
+"year": "2000",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "4327",
+"digest": "e6438f99db2534e5f4c34a6ca172bca35fe24a58cfdf6b7071cc4516ef5c05d0",
+"created_at": 1783426181,
+"updated_at": 1783426181,
+"id": "14306",
+"filters": [
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Con Air",
+"year": "1997",
+"audioTypes": [
+"DD+ Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "1701",
+"digest": "1b98fcdb800856e99fe21e615bd9a6e3793418f7005d0dd638420dcd056b4d3f",
+"created_at": 1741811885,
+"updated_at": 1742069848,
+"id": "14339",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Edge of Tomorrow",
+"year": "2014",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "137113",
+"digest": "ee9a899723566301a5714d16e5df17593a3f4454e93c6eaf19b385b21033eba0",
+"created_at": 1744220832,
+"updated_at": 1744220832,
+"id": "14447",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Godzilla Minus One",
+"year": "2023",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "Japanese",
+"source": "Disc",
+"theMovieDB": "940721",
+"digest": "2a900439ad5099a470f3119af9c8b4fddb6d62e3fcfdc5708a89adeb35158d31",
+"created_at": 1744564075,
+"updated_at": 1744564307,
+"id": "14537",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Jurassic Park",
+"year": "1993",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "329",
+"digest": "f1d925fa5fcf794a5cccffd218f6be9b47275f937e6cdee30cbe132fb958f621",
+"created_at": 1749911191,
+"updated_at": 1749911191,
+"id": "14686",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "Krampus",
+"year": "2015",
+"audioTypes": [
+"Atmos"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "287903",
+"digest": "6b46ec08a5ff9f6e86238662a07cf7f5b52d379695fc830dcc01478d51dd5696",
+"created_at": 1745709929,
+"updated_at": 1745709929,
+"id": "14722",
+"filters": [
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0,
+0
+]
+},
+{
+"title": "X-Men: The Last Stand",
+"year": "2006",
+"audioTypes": [
+"DTS-HD MA 6.1",
+"DD+"
+],
+"content_type": "film",
+"author": "mikejl",
+"warning": "",
+"mv": "0",
+"edition": "",
+"note": "",
+"language": "English",
+"source": "Disc",
+"theMovieDB": "36668",
+"digest": "089587c7f7c27e141ecd4b77f8b38a7caa0b00fdffa218c12577a551cb4bc717",
+"created_at": 1793159350,
+"updated_at": 1793818519,
+"id": "15520",
+"filters": [
+0,
+0,
+0
+]
+}
+]
