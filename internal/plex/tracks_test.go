@@ -1,0 +1,71 @@
+package plex
+
+import "testing"
+
+// every codec/profile/channel combination in Owen's library (Plex scan, Dec 11 2026)
+func TestExactCodecOwenLibrary(t *testing.T) {
+	cases := []struct {
+		codec, profile string
+		ch             int
+		layout, want   string
+	}{
+		{"ac3", "", 2, "stereo", "DD 2.0"},
+		{"truehd", "dolby truehd + dolby atmos", 8, "7.1", "Atmos"},
+		{"dca", "ma", 6, "5.1(side)", "DTS-HD MA 5.1"},
+		{"eac3", "dolby digital plus + dolby atmos", 6, "5.1(side)", "DD+ Atmos"},
+		{"truehd", "", 6, "5.1(side)", "TrueHD 5.1"},
+		{"dca", "ma", 8, "7.1", "DTS-HD MA 7.1"},
+		{"dca", "ma + dts:x", 8, "7.1", "DTS:X"},
+		{"ac3", "", 6, "5.1(side)", "DD 5.1"},
+		{"dca", "ma", 2, "stereo", "DTS-HD MA 2.0"},
+		{"dca", "ma", 1, "mono", "DTS-HD MA 1.0"},
+		{"pcm", "pcm_s24le", 1, "", "LPCM 1.0"},
+		{"ac3", "", 1, "mono", "DD 1.0"},
+		{"pcm", "pcm_s16le", 6, "5.1(side)", "LPCM 5.1"},
+		{"dca", "dts", 2, "stereo", "DTS 2.0"},
+		{"flac", "", 2, "stereo", "FLAC"},
+		{"dca", "ma + dts:x imax", 8, "7.1", "DTS:X"},
+		{"aac", "lc", 2, "stereo", "AAC 2.0"},
+		{"dca", "hra", 8, "7.1", "DTS-HD HR 7.1"},
+		{"truehd", "", 8, "7.1", "TrueHD 7.1"},
+		{"dca", "dts", 6, "5.1(side)", "DTS 5.1"},
+		{"eac3", "", 6, "5.1(side)", "DD+ 5.1"},
+		{"dca", "ma", 7, "6.1", "DTS-HD MA 6.1"},
+		{"dca", "ma", 5, "5.0(side)", "DTS-HD MA 5.0"},
+		{"dca", "ma", 4, "4.0", "DTS-HD MA 4.0"},
+		{"dca", "ma", 3, "3.0", "DTS-HD MA 3.0"},
+		{"pcm", "pcm_s16le", 6, "", "LPCM 5.1"},
+	}
+	for _, c := range cases {
+		got, _, ok := ExactCodec(AudioTrack{Codec: c.codec, Profile: c.profile, Channels: c.ch, Layout: c.layout})
+		if !ok || got != c.want {
+			t.Errorf("%s/%s/%d/%s: %q (ok %v), want %q", c.codec, c.profile, c.ch, c.layout, got, ok, c.want)
+		}
+	}
+	if _, al, _ := ExactCodec(AudioTrack{Codec: "eac3", Channels: 6, Layout: "5.1(side)"}); len(al) != 1 || al[0] != "DD+" {
+		t.Errorf("DD+ alias: %v", al)
+	}
+	if _, _, ok := ExactCodec(AudioTrack{Codec: "opus", Channels: 2}); ok {
+		t.Error("unknown codec should not be ok")
+	}
+}
+
+func TestPlexTrackAndLanguages(t *testing.T) {
+	tr := []AudioTrack{{Position: 0, Codec: "ac3"}, {Position: 1, Codec: "truehd", Default: true}}
+	if got, _ := PlexTrack(tr); got.Position != 1 {
+		t.Errorf("default track: %d", got.Position)
+	}
+	tr[0].Selected = true
+	if got, _ := PlexTrack(tr); got.Position != 0 {
+		t.Errorf("selected track: %d", got.Position)
+	}
+	if l := Languages("zho"); len(l) != 2 {
+		t.Errorf("zho: %v", l)
+	}
+	if l := Languages("und"); l != nil {
+		t.Errorf("und: %v", l)
+	}
+	if Resolution("4k") != "uhd" || Resolution("1080") != "1080p" || Resolution("720") != "" {
+		t.Error("resolution")
+	}
+}

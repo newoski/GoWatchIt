@@ -58,7 +58,8 @@ func (e *Entry) lang() string {
 type File struct {
 	// Codec is the catalogue audio type of the track, e.g. "DTS:X", "LPCM 5.1". Empty when unknown.
 	Codec string
-	// CodecAlternatives are tried in order when Codec is empty (GoWatchIt's original guess-and-try logic)
+	// CodecAlternatives are tried in order after Codec finds nothing: aliases ("DD+" for a DD+ 5.1 track), or,
+	// when Codec is empty, GoWatchIt's original guess-and-try codes
 	CodecAlternatives []string
 	// Resolution is "uhd", "1080p" or "" (unknown, or below 1080p)
 	Resolution string

@@ -40,9 +40,12 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 		// the pinned entry is gone from the catalogue: fall back to the rules
 	}
 
-	codecs := []string{file.Codec}
-	if strings.TrimSpace(file.Codec) == "" {
-		codecs = file.CodecAlternatives
+	// the exact codec first, then the alternatives (aliases like "DD+", or the original logic's guesses)
+	codecs := []string{}
+	for _, c := range append([]string{file.Codec}, file.CodecAlternatives...) {
+		if strings.TrimSpace(c) != "" {
+			codecs = append(codecs, c)
+		}
 	}
 	var last Result
 	for i, codec := range codecs {
@@ -130,7 +133,7 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 	if len(langs) == 0 {
 		// unknown track language: prefer English BEQs if there are any for this codec
 		for _, e := range entries {
-			if containsFold(e.AudioTypes, codec) && e.lang() == "English" {
+			if hasCodec(e.AudioTypes, codec) && e.lang() == "English" {
 				langs = []string{"English"}
 				break
 			}
@@ -248,7 +251,7 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	if decided && !dec.Approved {
 		return "blocked by you", false, nil, nil
 	}
-	if codec == "" || !containsFold(e.AudioTypes, codec) {
+	if codec == "" || !hasCodec(e.AudioTypes, codec) {
 		return fmt.Sprintf("made for %s; your track is %s", strings.Join(e.AudioTypes, "/"), orUnknown(codec)), false, nil, nil
 	}
 	if len(langs) > 0 && !containsFold(langs, e.lang()) {
@@ -424,7 +427,7 @@ func noMatchWhy(codec string, cands []Candidate) string {
 		return "No BEQ for this title"
 	}
 	for _, c := range cands {
-		if containsFold(c.Entry.AudioTypes, codec) {
+		if hasCodec(c.Entry.AudioTypes, codec) {
 			return "BEQs exist for your track, but none fit: " + c.Reason
 		}
 	}
@@ -436,4 +439,25 @@ func winWhy(best *Candidate, ok []*Candidate) string {
 		return "Only BEQ for your track"
 	}
 	return "Won on " + rungNames[firstDiff(best.Rank, ok[1].Rank)]
+}
+
+// codec spellings found in the catalogue that mean the same audio type
+var codecSpelling = strings.NewReplacer(
+	"DTS HD-MA", "DTS-HD MA", "DTS.HD MA", "DTS-HD MA", "DTS-HD HA", "DTS-HD MA",
+	"DD+ 5 1", "DD+ 5.1", "DD+ 5.1 Atmos", "DD+ Atmos", "AC3 5.1", "DD 5.1", "AC3 2.0", "DD 2.0",
+)
+
+func normCodec(s string) string {
+	return strings.ToLower(codecSpelling.Replace(strings.Join(strings.Fields(s), " ")))
+}
+
+// hasCodec reports whether an entry's audio types include the codec, allowing for catalogue spelling variants
+func hasCodec(types []string, codec string) bool {
+	n := normCodec(codec)
+	for _, t := range types {
+		if normCodec(t) == n {
+			return true
+		}
+	}
+	return false
 }
