@@ -152,7 +152,8 @@ func beqApprove(c *gin.Context) {
 	entry := beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}
 	switch beq.HoldKind(it.Kind) {
 	case beq.HoldBlankEdition:
-		if _, err := st.AddFix(beqstore.FixRow{EntryID: it.EntryID, Kind: string(beq.FixRelabel), Value: it.RelabelTo,
+		// "also good for this cut", not a relabel: a relabel would take the BEQ away from the plain file of the same film
+		if _, err := st.AddFix(beqstore.FixRow{EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
 			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue"}); err != nil {
 			fail(c, http.StatusInternalServerError, err)
 			return
@@ -298,9 +299,9 @@ func beqAddFix(c *gin.Context) {
 			fail(c, http.StatusBadRequest, errors.New("a relabel or extra codec fix needs a value"))
 			return
 		}
-	case beq.FixExclude:
+	case beq.FixExclude, beq.FixAlsoCut: // also_cut: an empty value means plain (theatrical) files
 	default:
-		fail(c, http.StatusBadRequest, errors.New("kind must be relabel, exclude or extra_codec"))
+		fail(c, http.StatusBadRequest, errors.New("kind must be relabel, also_cut, exclude or extra_codec"))
 		return
 	}
 	if strings.TrimSpace(f.EntryID) == "" {

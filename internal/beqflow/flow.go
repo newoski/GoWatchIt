@@ -83,11 +83,14 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 		FileName:  baseName(v.Media.Part.File),
 		kodiIndex: -1,
 	}
-	if show, season, ep, ok := plex.EpisodeFromFileName(v.Media.Part.File); ok {
-		s.Kind, s.Parent = KindEpisode, show
-		s.File.Season, s.File.Episode = season, ep
-	} else if parent := plex.ParentOfClip(v.Title); parent != "" {
-		s.Kind, s.Parent = KindClip, parent
+	classify(&s, mc, cfg, log)
+	if s.Kind == KindEpisode && s.Parent != "" && !strings.HasPrefix(s.Title, s.Parent) {
+		// "Hawkeye S01E03 · Echoes", so notifications and the review queue name the show
+		label := s.Parent
+		if s.File.Season > 0 && s.File.Episode > 0 {
+			label += fmt.Sprintf(" S%02dE%02d", s.File.Season, s.File.Episode)
+		}
+		s.Title = label + " · " + s.Title
 	}
 	s.TitleKey = beqstore.TitleKey(v.RatingKey, s.TMDB, s.Title, s.Year)
 
@@ -97,13 +100,23 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 	if useKodi && cfg.KodiTrackLookup {
 		kc := kodiClient(cfg, playerIP)
 		if kc != nil {
-			kctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-			p, err := kc.NowPlaying(kctx)
-			cancel()
+			p, err := nowPlaying(ctx, kc, kodiTimeout(cfg))
 			switch {
+			case errors.Is(err, kodi.ErrNothingPlaying):
+				// the play event can arrive before Kodi's player is up: use Plex's track now, and let the
+				// watcher correct it once Kodi reports the track
+				s.TrackFrom = "plex (kodi not playing yet)"
+				if found {
+					s.kodiIndex, s.kodi = track.Position, kc
+				}
+				log.Info("Kodi isn't playing yet, using Plex's stored track and watching Kodi")
 			case err != nil:
 				s.TrackFrom = "plex (kodi did not answer)"
 				log.Warn("Kodi track lookup failed, using Plex's stored track", slog.Any("error", err))
+			case !sameFile(p.File, v.RatingKey, v.Media.Part.File):
+				s.TrackFrom = "plex (kodi is playing a different file)"
+				log.Warn("Kodi is playing a different file, using Plex's stored track", slog.String("kodi_file", p.File),
+					slog.String("plex_file", v.Media.Part.File))
 			case p.Current.Index < 0 || p.Current.Index >= len(tracks) || (len(p.Streams) > 0 && len(p.Streams) != len(tracks)):
 				s.TrackFrom = "plex (kodi's tracks don't line up with plex's)"
 				log.Warn("Kodi's audio tracks don't match Plex's, using Plex's stored track",
@@ -122,6 +135,117 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 	s.File.Edition = plex.EditionOf(mc)
 	s.File.FileName = s.FileName
 	return s
+}
+
+// nowPlaying asks Kodi, retrying briefly while its player is still starting
+func nowPlaying(ctx context.Context, kc *kodi.Client, timeout time.Duration) (kodi.Playing, error) {
+	var p kodi.Playing
+	var err error
+	for try := 0; try < 3; try++ {
+		kctx, cancel := context.WithTimeout(ctx, timeout)
+		p, err = kc.NowPlaying(kctx)
+		cancel()
+		if !errors.Is(err, kodi.ErrNothingPlaying) {
+			return p, err
+		}
+		select {
+		case <-ctx.Done():
+			return p, err
+		case <-time.After(retryWait):
+		}
+	}
+	return p, err
+}
+
+// retryWait between Kodi checks while its player starts (a variable so tests can shorten it)
+var retryWait = time.Second
+
+// classify works out whether the item is a movie, a TV episode or a post-credits clip
+func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log *slog.Logger) {
+	v := &mc.Video
+	path := v.Media.Part.File
+	// an episode in a Plex TV library: Plex knows the show, season and episode
+	if strings.EqualFold(v.Type, "episode") {
+		se, _ := strconv.Atoi(v.ParentIndex)
+		ep, _ := strconv.Atoi(v.Index)
+		s.Kind, s.Parent = KindEpisode, plex.CleanShowName(v.GrandparentTitle)
+		s.File.Season, s.File.Episode = se, ep
+		return
+	}
+	// an episode file kept in a movie library
+	pats, err := plex.Patterns(cfg.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns)
+	if err != nil {
+		log.Error("Episode file pattern setting is not valid, using the built-in one", slog.Any("error", err))
+		pats, _ = plex.Patterns("", plex.DefaultEpisodeFilePatterns)
+	}
+	if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
+		s.Kind, s.Parent = KindEpisode, show
+		s.File.Season, s.File.Episode = season, ep
+		return
+	}
+	if strings.TrimSpace(cfg.TVPaths) != "" && plex.PathMatches(path, cfg.TVPaths) {
+		// in a TV folder but no season/episode in the name: the show's BEQs for any episode
+		s.Kind, s.Parent = KindEpisode, plex.CleanShowName(firstNonEmpty(v.GrandparentTitle, v.Title))
+		return
+	}
+	clipPats, err := plex.Patterns(cfg.ClipTitlePatterns, plex.DefaultClipTitlePatterns)
+	if err != nil {
+		log.Error("Post-credits clip pattern setting is not valid, using the built-in one", slog.Any("error", err))
+		clipPats, _ = plex.Patterns("", plex.DefaultClipTitlePatterns)
+	}
+	if parent := plex.ParentOfClipWith(v.Title, clipPats); parent != "" {
+		s.Kind, s.Parent = KindClip, parent
+	}
+}
+
+// sameFile: is Kodi playing this Plex item? PlexKodiConnect add-on paths carry plex_id; direct paths (smb://,
+// nfs://, local) end in the same file name. Anything else (an http stream from Plex, no file) can't be told
+// apart and counts as the same, so the Kodi answer is used as before.
+func sameFile(kodiFile, ratingKey, plexFile string) bool {
+	k := strings.TrimSpace(kodiFile)
+	if k == "" {
+		return true
+	}
+	if m := plexIDParam.FindStringSubmatch(k); m != nil {
+		return ratingKey == "" || m[1] == ratingKey
+	}
+	lk := strings.ToLower(k)
+	if strings.HasPrefix(lk, "http://") || strings.HasPrefix(lk, "https://") || strings.HasPrefix(lk, "plugin://") {
+		return true
+	}
+	if i := strings.IndexAny(k, "?#"); i >= 0 {
+		k = k[:i]
+	}
+	if u, err := url.PathUnescape(k); err == nil {
+		k = u
+	}
+	kb, pb := strings.ToLower(baseName(k)), strings.ToLower(baseName(plexFile))
+	if pb == "" || !mediaExt.MatchString(kb) {
+		return true
+	}
+	return kb == pb
+}
+
+var mediaExt = regexp.MustCompile(`\.(mkv|mp4|m4v|avi|ts|m2ts|iso|mov|wmv|mpg|mpeg|webm)$`)
+
+var plexIDParam = regexp.MustCompile(`[?&]plex_id=(\d+)`)
+
+func kodiTimeout(cfg models.EZBEQConfig) time.Duration {
+	if cfg.KodiTimeoutSeconds > 0 {
+		return time.Duration(cfg.KodiTimeoutSeconds) * time.Second
+	}
+	return 4 * time.Second
+}
+
+func kodiPoll(cfg models.EZBEQConfig) (time.Duration, int) {
+	every, confirm := 5*time.Second, 2
+	if cfg.KodiPollSeconds > 0 {
+		every = time.Duration(cfg.KodiPollSeconds) * time.Second
+	}
+	if cfg.KodiConfirmPolls > 0 {
+		confirm = cfg.KodiConfirmPolls
+	}
+	return every, confirm
 }
 
 // describeTrack fills in codec and language for the chosen track
@@ -160,13 +284,16 @@ func originalAlternatives(c models.CodecName) []string {
 	return []string{string(c)}
 }
 
-var yearAttr = regexp.MustCompile(`\((\d{4})\)`)
+var yearAttr = regexp.MustCompile(`\(((?:19|20)\d{2})\)`)
 
 func attrYear(mc *models.MediaContainer) string {
 	// Plex's year isn't in the parsed item; the caller passes it in when it knows it (webhook, library listing).
-	// Otherwise take it from the file or folder name "(1993)"
-	if m := yearAttr.FindStringSubmatch(mc.Video.Media.Part.File); m != nil {
-		return m[1]
+	// Otherwise take the last "(1993)" in the file name, else in the folders
+	p := mc.Video.Media.Part.File
+	for _, part := range []string{baseName(p), p} {
+		if m := yearAttr.FindAllStringSubmatch(part, -1); len(m) > 0 {
+			return m[len(m)-1][1]
+		}
 	}
 	return ""
 }
@@ -195,7 +322,7 @@ func kodiClient(cfg models.EZBEQConfig, playerIP string) *kodi.Client {
 	if addr == "" {
 		return nil
 	}
-	return kodi.NewClient(addr, cfg.KodiUser, cfg.KodiPassword)
+	return kodi.NewClientWith(addr, cfg.KodiUser, cfg.KodiPassword, cfg.KodiPort, kodiTimeout(cfg))
 }
 
 // ---- catalogue entries ----
@@ -206,6 +333,34 @@ func sameTitle(a, b string) bool {
 	return normTitle.ReplaceAllString(strings.ToLower(a), "") == normTitle.ReplaceAllString(strings.ToLower(b), "")
 }
 
+// searchCache holds catalogue searches during a library scan (one search per TV show, not per episode)
+var (
+	searchMu    sync.Mutex
+	searchCache map[string][]beq.Entry
+)
+
+func search(c *ezbeq.BeqClient, q url.Values) ([]beq.Entry, error) {
+	key := q.Encode()
+	searchMu.Lock()
+	if searchCache != nil {
+		if e, ok := searchCache[key]; ok {
+			searchMu.Unlock()
+			return e, nil
+		}
+	}
+	searchMu.Unlock()
+	e, err := c.SearchEntries(q)
+	if err != nil {
+		return nil, err
+	}
+	searchMu.Lock()
+	if searchCache != nil {
+		searchCache[key] = e
+	}
+	searchMu.Unlock()
+	return e, nil
+}
+
 // Entries fetches the catalogue entries for the subject
 func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 	q := url.Values{}
@@ -214,7 +369,7 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 	case KindEpisode:
 		q.Set("text", s.Parent)
 		q.Add("contenttypes", "TV")
-		all, err := c.SearchEntries(q)
+		all, err := search(c, q)
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +382,7 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 		return out, nil
 	case KindClip:
 		q.Set("text", s.Parent)
-		all, err := c.SearchEntries(q)
+		all, err := search(c, q)
 		if err != nil {
 			return nil, err
 		}
@@ -244,7 +399,7 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 		return nil, errors.New("no TMDB id for this title in Plex")
 	}
 	q.Set("tmdbid", s.TMDB)
-	all, err := c.SearchEntries(q)
+	all, err := search(c, q)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +421,7 @@ func Settings(cfg models.EZBEQConfig) beq.Settings {
 		AutoApproveThreadCuts:  cfg.AutoApproveThreadCuts,
 		ApproveResolutionNotes: cfg.ApproveResolutionNotes,
 		ApproveCodecNotes:      cfg.ApproveCodecNotes,
+		UnknownLanguage:        cfg.UnknownLanguage,
 	}
 }
 
@@ -318,6 +474,9 @@ func record(st *beqstore.Store, v MatchView) bool {
 	if st == nil {
 		return false
 	}
+	if v.Candidates == nil {
+		v.Candidates = []beq.Candidate{} // the page expects a list, not null
+	}
 	if err := st.SaveMatch(v.Subject.TitleKey, v.Subject.RatingKey, v.Subject.Title, v.Subject.Year, v); err != nil {
 		logger.GetLogger().Error("saving BEQ match", slog.Any("error", err))
 	}
@@ -342,7 +501,21 @@ var (
 	watcher  kodi.Watcher
 	playMu   sync.Mutex
 	lastPlay *playState
+	// applyMu: one selection at a time (a play event and a track switch must not load BEQs over each other)
+	applyMu sync.Mutex
 )
+
+// skipped: titles that never get a BEQ by setting (TV off, a skipped folder)
+func skipped(s Subject, mc *models.MediaContainer, cfg models.EZBEQConfig) (bool, string) {
+	// the TV switch covers Plex TV libraries, as before; episode files kept in a movie library follow the movies
+	if strings.EqualFold(mc.Video.Type, "episode") && !cfg.EnableTVBEQ {
+		return true, "TV BEQ is off in the settings"
+	}
+	if strings.TrimSpace(cfg.SkipPaths) != "" && plex.PathMatches(mc.Video.Media.Part.File, cfg.SkipPaths) {
+		return true, "its folder is in the skip list"
+	}
+	return false, ""
+}
 
 type playState struct {
 	subject Subject
@@ -361,22 +534,31 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 		return nil
 	}
 	StopWatching()
-	if strings.EqualFold(string(event.Metadata.Type), string(models.MediaTypeShow)) && !cfg.EnableTVBEQ {
-		unload(log, beqClient, req)
-		return nil
-	}
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	playMu.Lock()
+	lastPlay = nil // a switch watcher from the previous title must not act on this one
+	playMu.Unlock()
 	mc, err := pc.MediaData(ctx, event.Metadata.Key)
 	if err != nil {
 		unload(log, beqClient, req)
 		return fmt.Errorf("plex metadata: %w", err)
 	}
 	s := Describe(ctx, pc, &mc, cfg, event.PlayerIP, true)
-	if s.TMDB == "" {
-		s.TMDB = event.Metadata.TMDB
-		s.TitleKey = beqstore.TitleKey(s.RatingKey, s.TMDB, s.Title, s.Year)
+	if event.Metadata.Year > 0 && s.Kind != KindEpisode {
+		s.Year = event.Metadata.Year // Plex's own year beats one read from the file name
 	}
-	if s.Year == 0 {
-		s.Year = event.Metadata.Year
+	if s.TMDB == "" && s.Kind == KindMovie {
+		s.TMDB = event.Metadata.TMDB
+	}
+	s.TitleKey = beqstore.TitleKey(s.RatingKey, s.TMDB, s.Title, s.Year)
+	if ctx.Err() != nil {
+		return nil // stopped or another event arrived while looking it up
+	}
+	if skip, why := skipped(s, &mc, cfg); skip {
+		log.Info("No BEQ for this title: "+why, slog.String("title", s.Title))
+		unload(log, beqClient, req)
+		return nil
 	}
 	log.Info("BEQ selection",
 		slog.String("title", s.Title), slog.String("kind", s.Kind), slog.String("track", s.Track),
@@ -391,8 +573,8 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	playMu.Unlock()
 
 	if cfg.KodiFollowSwitches && s.kodi != nil && s.kodiIndex >= 0 {
-		kc := s.kodi
-		watcher.Start(kc, s.kodiIndex, 5*time.Second, 2, func(idx int) { onTrackSwitch(idx) })
+		every, confirm := kodiPoll(cfg)
+		watcher.Start(s.kodi, s.kodiIndex, len(plex.AudioTracks(&mc)), every, confirm, func(idx int) { onTrackSwitch(idx) })
 	}
 	return err
 }
@@ -426,16 +608,16 @@ func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homea
 			return err
 		}
 		if loaded {
-			notify(log, ha, cfg, fmt.Sprintf("BEQ loaded: %s (%d) · %s", s.Title, s.Year, v.ChosenText))
+			notify(log, ha, cfg.NotifyOnLoad, fmt.Sprintf("BEQ loaded: %s (%d) · %s", s.Title, s.Year, v.ChosenText))
 		}
 	case beq.StatusHeld:
 		unload(log, beqClient, req)
 		// every play, as asked: the queue item stays until it's approved or blocked
-		notify(log, ha, cfg, fmt.Sprintf("BEQ held for review: %s (%d) · %s. Approve it in GoWatchIt.", s.Title, s.Year, holdText(v)))
+		notify(log, ha, cfg.NotifyOnLoad, fmt.Sprintf("BEQ held for review: %s (%d) · %s. Approve it in GoWatchIt.", s.Title, s.Year, holdText(v)))
 	default: // no match, never
 		if beqClient.IsProfileLoaded() {
 			unload(log, beqClient, req)
-			notify(log, ha, cfg, fmt.Sprintf("BEQ unloaded: %s (%d) · %s", s.Title, s.Year, v.Why))
+			notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · %s", s.Title, s.Year, v.Why))
 		}
 	}
 	return nil
@@ -453,8 +635,9 @@ func holdText(v MatchView) string {
 	}
 }
 
-func notify(log *slog.Logger, ha *homeassistant.HomeAssistantClient, cfg models.EZBEQConfig, msg string) {
-	if !cfg.NotifyOnLoad || !config.IsHomeAssistantEnabled() || ha == nil {
+// notify sends a Home Assistant notification when the matching setting (Notify On Load / On Unload) is on
+func notify(log *slog.Logger, ha *homeassistant.HomeAssistantClient, enabled bool, msg string) {
+	if !enabled || !config.IsHomeAssistantEnabled() || ha == nil {
 		log.Info("BEQ notification (not sent)", slog.String("message", msg))
 		return
 	}
@@ -496,6 +679,14 @@ func onTrackSwitch(idx int) {
 		return
 	}
 	ha, _ := homeassistant.NewClient()
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	playMu.Lock()
+	stale := lastPlay != p
+	playMu.Unlock()
+	if stale {
+		return // a new title started while this switch was being handled
+	}
 	req := p.req
 	if err := apply(context.Background(), s, beqClient, ha, &req, cfg, "track switch"); err != nil {
 		log.Error("BEQ after track switch", slog.Any("error", err))

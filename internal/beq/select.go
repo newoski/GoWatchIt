@@ -36,7 +36,7 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 				c.Hold = &Hold{Kind: HoldPinUpdated, Text: "The author updated the BEQ you pinned: approve it again"}
 				return Result{Status: StatusHeld, Held: &c, Why: c.Hold.Text, Candidates: listOnly(entries)}
 			}
-			return Result{Status: StatusOverridden, Chosen: &c.Entry, Codec: file.Codec, Why: "Pinned by you", Candidates: listOnly(entries)}
+			return Result{Status: StatusOverridden, Chosen: &c.Entry, Codec: pinnedCodec(file, e), Why: "Pinned by you", Candidates: listOnly(entries)}
 		}
 		// the pinned entry is gone from the catalogue: fall back to the rules
 	}
@@ -61,6 +61,24 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 		return Result{Status: StatusNoMatch, Why: "The audio track's format is unknown", Candidates: listOnly(entries)}
 	}
 	return last
+}
+
+// pinnedCodec: the file's codec (or alternative) the pinned BEQ was made for, else the file's, else the BEQ's first
+func pinnedCodec(f File, e Entry) string {
+	for _, c := range append([]string{f.Codec}, f.CodecAlternatives...) {
+		if strings.TrimSpace(c) != "" && hasCodec(e.AudioTypes, c) {
+			return c
+		}
+	}
+	for _, c := range append([]string{f.Codec}, f.CodecAlternatives...) {
+		if strings.TrimSpace(c) != "" {
+			return c
+		}
+	}
+	if len(e.AudioTypes) > 0 {
+		return e.AudioTypes[0]
+	}
+	return ""
 }
 
 func listOnly(entries []Entry) []Candidate {
@@ -91,6 +109,8 @@ func applyFixes(entries []Entry, fixes []Fix) []Entry {
 				}
 			case FixExclude:
 				out[i].Note = excludedMarker + out[i].Note
+			case FixAlsoCut:
+				// handled in judge (alsoCuts), the label stays as the author wrote it
 			}
 		}
 	}
@@ -132,10 +152,14 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 	black := normList(s.Blacklist)
 	langs := file.Languages
 	if len(langs) == 0 {
-		// unknown track language: prefer English BEQs if there are any for this codec
+		// unknown track language: prefer the assumed language's BEQs (English) if there are any for this codec
+		assume := strings.TrimSpace(s.UnknownLanguage)
+		if assume == "" {
+			assume = "English"
+		}
 		for _, e := range entries {
-			if hasCodec(e.AudioTypes, codec) && e.lang() == "English" {
-				langs = []string{"English"}
+			if hasCodec(e.AudioTypes, codec) && strings.EqualFold(e.lang(), assume) {
+				langs = []string{e.lang()}
 				break
 			}
 		}
@@ -302,6 +326,16 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	}
 
 	fit := fitEdition(label, fileCut)
+	// "also good for" cuts: a user fix (from approving a blank BEQ for a cut, or added by hand), or the BEQ thread
+	confirmed := false
+	for _, c := range alsoCuts(d, e.ID) {
+		if f := fitEdition(ParseLabel(c), fileCut); f.kind == editionMatch && (fit.kind != editionMatch || f.shared > fit.shared) {
+			fit, confirmed = f, true
+		}
+	}
+	if !confirmed && fit.kind == editionBlankForEdit && s.AutoApproveThreadCuts && threadConfirms(d, e, fileCut) {
+		fit = editionFit{kind: editionMatch, shared: len(fileCut)}
+	}
 	if fit.kind == editionNoMatch {
 		return fmt.Sprintf("a different cut (%s)", strings.TrimSpace(e.Edition)), false, nil, nil
 	}
@@ -310,7 +344,7 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	// holds, most specific first
 	switch {
 	case approved:
-	case fit.kind == editionBlankForEdit && !(s.AutoApproveThreadCuts && threadConfirms(d, e, fileCut)):
+	case fit.kind == editionBlankForEdit:
 		hold = &Hold{Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
 			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition))}
 	case warn != "":
@@ -355,6 +389,24 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		rank[rkVersion] = 1
 	}
 	return "", true, hold, rank
+}
+
+// alsoCuts: the enabled "also good for this cut" fixes for an entry
+func alsoCuts(d *Decisions, id string) []string {
+	if d == nil {
+		return nil
+	}
+	out := []string{}
+	for _, f := range d.Fixes {
+		if f.Enabled && f.Kind == FixAlsoCut && f.EntryID == id {
+			v := strings.TrimSpace(f.Value)
+			if v == "" {
+				v = "Theatrical"
+			}
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // threadConfirms: the BEQ thread says this blank BEQ is good for the file's cut

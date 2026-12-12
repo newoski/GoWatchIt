@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
@@ -55,7 +56,7 @@ func plexClient() (*plex.PlexClient, error) {
 	return plex.NewClient(config.GetPlexScheme(), config.GetPlexUrl(), config.GetPlexPort())
 }
 
-// StartScan runs the rules on every movie in Plex in the background. Nothing is played: each title is checked
+// StartScan runs the rules on every movie (and, with TV BEQ on, every episode) in the chosen Plex libraries in the background. Nothing is played: each title is checked
 // with the track Plex has stored for it. Matches go to the "Current matches" page and holds to the review queue.
 func StartScan() error {
 	scanMu.Lock()
@@ -90,14 +91,29 @@ func runScan(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	items, err := pc.MovieLibraryItems(ctx)
+	items, err := pc.LibraryItems(ctx, "movie", cfg.ScanMovieLibraries)
 	if err != nil {
 		return err
+	}
+	if cfg.EnableTVBEQ {
+		eps, err := pc.LibraryItems(ctx, "episode", cfg.ScanTVLibraries)
+		if err != nil {
+			return err
+		}
+		items = append(items, eps...)
 	}
 	scanMu.Lock()
 	scan.Total = len(items)
 	scanMu.Unlock()
 	st := beqstore.Get()
+	searchMu.Lock()
+	searchCache = map[string][]beq.Entry{}
+	searchMu.Unlock()
+	defer func() {
+		searchMu.Lock()
+		searchCache = nil
+		searchMu.Unlock()
+	}()
 	for _, it := range items {
 		v, err := checkOne(ctx, pc, bc, st, cfg, it.RatingKey, "scan")
 		scanMu.Lock()
@@ -123,6 +139,11 @@ func checkOne(ctx context.Context, pc *plex.PlexClient, bc *ezbeq.BeqClient, st 
 		return MatchView{}, err
 	}
 	s := Describe(ctx, pc, &mc, cfg, "", false)
+	if skip, why := skipped(s, &mc, cfg); skip {
+		v := MatchView{Subject: s, Status: beq.StatusNever, Why: "No BEQ: " + why, CheckedAt: time.Now().Unix(), Source: source}
+		record(st, v)
+		return v, nil
+	}
 	v, err := Evaluate(bc, st, cfg, s)
 	v.Source = source
 	if isNew := record(st, v); isNew {

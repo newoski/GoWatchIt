@@ -105,7 +105,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'kodifollowswitches',
                 label: 'Follow Track Switches',
-                description: 'While a movie plays, check with Kodi every 5 s; a track switch that holds for 10 s chooses the BEQ again (stereo unloads, back to Atmos reloads).',
+                description: 'While a movie plays, keep checking Kodi; a track switch that holds (2 checks, 5 s apart, by default) chooses the BEQ again (stereo unloads, back to Atmos reloads).',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq'
@@ -130,6 +130,90 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 label: 'Kodi Password',
                 description: 'Only if Kodi asks for one',
                 type: 'password',
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodiport',
+                label: 'Kodi Port',
+                description: 'Used when the Kodi address has no port. Blank = 8080.',
+                type: 'text',
+                placeholder: '8080',
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodipollseconds',
+                label: 'Kodi Check Interval (s)',
+                description: 'Seconds between track checks while playing. 0 = 5.',
+                type: 'number', min: 0, max: 60, step: 1, defaultValue: 0,
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodiconfirmpolls',
+                label: 'Checks Before a Switch Counts',
+                description: 'A new track must show on this many checks in a row before the BEQ changes (ignores quick flips). 0 = 2.',
+                type: 'number', min: 0, max: 10, step: 1, defaultValue: 0,
+                section: 'ezbeq'
+            },
+            {
+                key: 'koditimeoutseconds',
+                label: 'Kodi Answer Timeout (s)',
+                description: 'How long to wait for Kodi before using Plex\'s stored track. 0 = 4.',
+                type: 'number', min: 0, max: 30, step: 1, defaultValue: 0,
+                section: 'ezbeq'
+            },
+            {
+                key: 'scanmovielibraries',
+                label: 'Scan: Movie Libraries',
+                description: 'Plex movie libraries the "Scan whole library" button checks, comma separated. Blank = all movie libraries; none = skip movies.',
+                type: 'text',
+                placeholder: 'Movies, 4K Movies',
+                section: 'ezbeq'
+            },
+            {
+                key: 'scantvlibraries',
+                label: 'Scan: TV Libraries',
+                description: 'Plex TV libraries the scan checks (only with TV BEQ on), comma separated. Blank = all TV libraries; none = skip TV.',
+                type: 'text',
+                placeholder: 'TV Shows',
+                section: 'ezbeq'
+            },
+            {
+                key: 'tvpaths',
+                label: 'TV Folders Inside Movie Libraries',
+                description: 'Folders whose files are TV episodes even though they sit in a movie library, comma separated (part of the path is enough). Files there use the show\'s TV BEQs; season and episode come from the file name when it has them.',
+                type: 'text',
+                placeholder: '/media/Movies/Disney+ Series',
+                section: 'ezbeq'
+            },
+            {
+                key: 'skippaths',
+                label: 'Never-BEQ Folders',
+                description: 'Files under these folders never get a BEQ (concerts, sports, home videos), comma separated (part of the path is enough). Paths as Plex sees them.',
+                type: 'text',
+                placeholder: '/media/Concerts, /media/Sports',
+                section: 'ezbeq'
+            },
+            {
+                key: 'episodefilepatterns',
+                label: 'Episode File Name Patterns',
+                description: 'Regular expressions for episode files kept in a movie library, separated by ||, with (?P<show>) (?P<season>) (?P<episode>) groups. Blank = built-in: Show.101.Title and Show - S01E02.',
+                type: 'text',
+                placeholder: '^(?P<show>[^ ]+?)\\.(?P<season>\\d{1,2})(?P<episode>\\d{2})\\.',
+                section: 'ezbeq'
+            },
+            {
+                key: 'cliptitlepatterns',
+                label: 'Post-Credits Clip Title Patterns',
+                description: 'Regular expressions, separated by ||, for post-credits clip titles; the film is the title with the match removed. Blank = built-in ("… Post Credits Scene #2", "… Mid-Credits Scene").',
+                type: 'text',
+                section: 'ezbeq'
+            },
+            {
+                key: 'unknownlanguage',
+                label: 'Language When Plex Has None',
+                description: 'Language assumed for a track Plex has no language for (BEQs for that language are preferred). Blank = English.',
+                type: 'text',
+                placeholder: 'English',
                 section: 'ezbeq'
             },
             {

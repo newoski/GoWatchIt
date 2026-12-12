@@ -7,6 +7,7 @@ import { useToast } from '../components/providers/toast';
 import { beqApi, type FixRow } from '../types/beq';
 
 const KINDS: Record<string, string> = {
+    also_cut: 'Also good for cut… (blank = plain files)',
     relabel: 'Relabel (treat its edition as…)',
     exclude: 'Exclude (never load)',
     extra_codec: 'Extra codec (also valid for…)',
@@ -55,7 +56,7 @@ export default function BeqFixes() {
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Fixes"
-                description="Corrections to single catalogue entries, applied before the rules. Switch one off to stop it without deleting it. Approving a blank BEQ for an edition file in the review queue adds a relabel fix here." />
+                description="Corrections to single catalogue entries, applied before the rules. Switch one off to stop it without deleting it. Approving a blank BEQ for an edition file in the review queue adds an \u201calso good for this cut\u201d fix here." />
             <Card className="mb-4">
                 <CardContent className="p-0">
                     <table className="w-full text-sm">
@@ -88,7 +89,7 @@ export default function BeqFixes() {
                             {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
                         {form.kind !== 'exclude' && (
-                            <input className={input} placeholder={form.kind === 'relabel' ? 'Edition, e.g. Extended' : 'Codec, e.g. DTS-HD MA 5.1'}
+                            <input className={input} placeholder={form.kind === 'relabel' ? 'Edition, e.g. Extended' : form.kind === 'also_cut' ? 'Cut, e.g. Extended (blank = plain)' : 'Codec, e.g. DTS-HD MA 5.1'}
                                 value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
                         )}
                         <input className={input} placeholder="Title (for the list)" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />

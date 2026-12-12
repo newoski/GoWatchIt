@@ -131,22 +131,60 @@ func TestApprovalAndUpdatedDigest(t *testing.T) {
 	}
 }
 
-func TestCasinoRoyaleRelabelFix(t *testing.T) {
+func TestCasinoRoyaleAlsoCutFix(t *testing.T) {
 	es := titleEntries(loadSubset(t), "Casino Royale", 2006)
 	f := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Edition: "Extended Edition", Languages: english()}
 	r := Select(f, es, defaultSettings(), nil)
 	if r.Held == nil || r.Held.Hold.RelabelTo != "extended" {
 		t.Fatalf("relabel target: %+v", r.Held)
 	}
-	d := &Decisions{Fixes: []Fix{{EntryID: r.Held.Entry.ID, Kind: FixRelabel, Value: r.Held.Hold.RelabelTo, Enabled: true}}}
+	// approving it adds "also good for this cut"
+	d := &Decisions{Fixes: []Fix{{EntryID: r.Held.Entry.ID, Kind: FixAlsoCut, Value: r.Held.Hold.RelabelTo, Enabled: true}}}
 	r = Select(f, es, defaultSettings(), d)
 	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
-		t.Fatalf("after relabel: %s %v", r.Status, r.Chosen)
+		t.Fatalf("after approval: %s %v", r.Status, r.Chosen)
 	}
-	// a plain file of Casino Royale loads the blank BEQ directly
-	r = Select(File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}, es, defaultSettings(), nil)
-	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
-		t.Fatalf("plain: %s", r.Status)
+	// the plain file of the same film keeps the blank BEQ (a relabel would have taken it away)
+	plain := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}
+	for _, dd := range []*Decisions{nil, d} {
+		r = Select(plain, es, defaultSettings(), dd)
+		if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+			t.Fatalf("plain: %s", r.Status)
+		}
+	}
+	// switched off: held again
+	d.Fixes[0].Enabled = false
+	if r = Select(f, es, defaultSettings(), d); r.Status != StatusHeld {
+		t.Fatalf("fix off: %s", r.Status)
+	}
+}
+
+func TestAlsoCutForPlainFile(t *testing.T) {
+	e := Entry{ID: "fc", Title: "Apocalypse Now", Year: 1979, Author: "aron7awol", Edition: "Final Cut", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "x"}
+	plain := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}
+	if r := Select(plain, []Entry{e}, defaultSettings(), nil); r.Status != StatusNoMatch {
+		t.Fatalf("no fix: %s", r.Status)
+	}
+	d := &Decisions{Fixes: []Fix{{EntryID: "fc", Kind: FixAlsoCut, Value: "", Enabled: true}}}
+	if r := Select(plain, []Entry{e}, defaultSettings(), d); r.Status != StatusLoads {
+		t.Fatalf("with fix: %s %s", r.Status, r.Why)
+	}
+	// the Final Cut file still loads it without the fix
+	fc := plain
+	fc.Edition = "Final Cut"
+	if r := Select(fc, []Entry{e}, defaultSettings(), nil); r.Status != StatusLoads {
+		t.Fatalf("final cut file: %s", r.Status)
+	}
+}
+
+func TestPinnedCodec(t *testing.T) {
+	e := Entry{ID: "p", Author: "x", AudioTypes: FlexList{"DTS-HD MA 5.1", "Atmos"}, Digest: "d"}
+	d := &Decisions{Override: &Override{Mode: OverridePin, EntryID: "p", Digest: "d"}}
+	if r := Select(File{CodecAlternatives: []string{"TrueHD 7.1", "Atmos"}}, []Entry{e}, defaultSettings(), d); r.Codec != "Atmos" || r.Status != StatusOverridden {
+		t.Fatalf("original logic: %q %s", r.Codec, r.Status)
+	}
+	if r := Select(File{}, []Entry{e}, defaultSettings(), d); r.Codec != "DTS-HD MA 5.1" {
+		t.Fatalf("unknown track: %q", r.Codec)
 	}
 }
 

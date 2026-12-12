@@ -76,7 +76,7 @@ export interface QueueItem {
 export interface FixRow {
     id: number;
     entryId: string;
-    kind: 'relabel' | 'exclude' | 'extra_codec';
+    kind: 'relabel' | 'also_cut' | 'exclude' | 'extra_codec';
     value: string;
     enabled: boolean;
     title: string;

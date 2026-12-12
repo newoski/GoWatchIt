@@ -372,10 +372,13 @@ func (c *PlexClient) makePlexReq(ctx context.Context, path string) ([]byte, erro
 			slog.String("params", u.RawQuery),
 		)
 	} else {
+		// a query in the path ("/library/sections/1/all?type=1") goes in RawQuery, or the "?" gets escaped
+		p, q, _ := strings.Cut(path, "?")
 		u = &url.URL{
-			Scheme: c.Scheme,
-			Host:   fmt.Sprintf("%s:%s", c.URL, c.Port),
-			Path:   path,
+			Scheme:   c.Scheme,
+			Host:     fmt.Sprintf("%s:%s", c.URL, c.Port),
+			Path:     p,
+			RawQuery: q,
 		}
 	}
 	// Create the request
@@ -408,6 +411,9 @@ func (c *PlexClient) makePlexReq(ctx context.Context, path string) ([]byte, erro
 	data, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
+	}
+	if !strings.Contains(path, "playback") && (res.StatusCode < 200 || res.StatusCode > 299) {
+		return nil, fmt.Errorf("plex answered HTTP %d for %s", res.StatusCode, u.Path)
 	}
 	// only do this for playback
 	if strings.Contains(path, "playback") {

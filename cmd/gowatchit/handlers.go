@@ -7,12 +7,15 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/events"
 	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
 	"github.com/iloveicedgreentea/go-plex/internal/logger"
+	"github.com/iloveicedgreentea/go-plex/internal/plex"
 	"github.com/iloveicedgreentea/go-plex/models"
 )
 
@@ -149,6 +152,10 @@ func SaveConfig(c *gin.Context) {
 		// keep the legacy MV toggle in sync with the MV mode so a rollback to an image without MV modes behaves the same
 		if ez, ok := configStruct.(*models.EZBEQConfig); ok {
 			normalizeEZBEQConfig(ez)
+			if err := validateEZBEQConfig(ez); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
 		}
 
 		// Save the config
@@ -185,4 +192,41 @@ func normalizeEZBEQConfig(ez *models.EZBEQConfig) {
 		ez.NormalInputGainDB = 0
 	}
 	ez.NormalInputGainDB = math.Max(-72, math.Min(12, ez.NormalInputGainDB))
+	clamp := func(v, lo, hi int) int {
+		if v <= 0 {
+			return 0 // built-in default
+		}
+		return max(lo, min(hi, v))
+	}
+	ez.KodiPollSeconds = clamp(ez.KodiPollSeconds, 1, 60)
+	ez.KodiConfirmPolls = clamp(ez.KodiConfirmPolls, 1, 10)
+	ez.KodiTimeoutSeconds = clamp(ez.KodiTimeoutSeconds, 1, 30)
+	ez.KodiPort = strings.TrimSpace(ez.KodiPort)
+	ez.UnknownLanguage = strings.TrimSpace(ez.UnknownLanguage)
+}
+
+// validateEZBEQConfig refuses settings that would break BEQ selection (bad patterns, a bad port)
+func validateEZBEQConfig(ez *models.EZBEQConfig) error {
+	if _, err := plex.Patterns(ez.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns); err != nil {
+		return fmt.Errorf("episode file patterns: %w", err)
+	}
+	if strings.TrimSpace(ez.EpisodeFilePatterns) != "" {
+		pats, _ := plex.Patterns(ez.EpisodeFilePatterns, "")
+		for _, p := range pats {
+			for _, g := range []string{"show", "season", "episode"} {
+				if p.SubexpIndex(g) < 0 {
+					return fmt.Errorf("episode file pattern %q needs a (?P<%s>...) group", p.String(), g)
+				}
+			}
+		}
+	}
+	if _, err := plex.Patterns(ez.ClipTitlePatterns, plex.DefaultClipTitlePatterns); err != nil {
+		return fmt.Errorf("post-credits clip patterns: %w", err)
+	}
+	if ez.KodiPort != "" {
+		if n, err := strconv.Atoi(ez.KodiPort); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("kodi port %q is not a port number", ez.KodiPort)
+		}
+	}
+	return nil
 }

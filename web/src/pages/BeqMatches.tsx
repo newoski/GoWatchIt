@@ -58,7 +58,7 @@ export default function BeqMatches() {
     };
 
     const setOverride = async (m: BeqMatch, mode: string, entryId = '') => {
-        const entry = m.candidates.find(c => c.Entry.id === entryId)?.Entry;
+        const entry = (m.candidates || []).find(c => c.Entry.id === entryId)?.Entry;
         if (mode === 'pin' && !entry) return;
         if (mode === 'pin' && entry && m.subject.file.Codec && !(entry.audioTypes || []).includes(m.subject.file.Codec)) {
             if (!window.confirm(`This BEQ was made for ${entry.audioTypes.join('/')}; your track is ${m.subject.file.Codec}. Use it anyway?`)) return;
@@ -156,7 +156,10 @@ export default function BeqMatches() {
                                                 <option value="never">Never load a BEQ</option>
                                             </select>
                                             {overrideMode(m) === 'pin' && (
-                                                <div className="text-xs">Pinned: {entryLabel(m.candidates.find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen || m.candidates[0].Entry)}</div>
+                                                <div className="text-xs">Pinned: {(() => {
+                                                    const e = (m.candidates || []).find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen;
+                                                    return e ? entryLabel(e) : 'a BEQ no longer in the catalogue (the rules decide until you pick another)';
+                                                })()}</div>
                                             )}
                                         </td>
                                     </tr>
@@ -168,7 +171,7 @@ export default function BeqMatches() {
                                                 </div>
                                                 <div className="font-semibold">Every BEQ for this title (pick one to use it instead):</div>
                                                 <ul className="space-y-1">
-                                                    {m.candidates.map(c => (
+                                                    {(m.candidates || []).map(c => (
                                                         <li key={c.Entry.id} className="flex items-center gap-2">
                                                             <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use</Button>
                                                             <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
@@ -177,7 +180,7 @@ export default function BeqMatches() {
                                                             </span>
                                                         </li>
                                                     ))}
-                                                    {m.candidates.length === 0 && <li>No BEQ in the catalogue for this title.</li>}
+                                                    {(m.candidates || []).length === 0 && <li>No BEQ in the catalogue for this title.</li>}
                                                 </ul>
                                             </td>
                                         </tr>

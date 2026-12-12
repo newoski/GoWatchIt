@@ -39,13 +39,13 @@ func call(t *testing.T, r *gin.Engine, method, path, body string) *httptest.Resp
 
 func TestReviewQueueApproveKinds(t *testing.T) {
 	r, st := beqRouter(t)
-	// blank BEQ for an edition file -> approving adds a relabel fix
+	// blank BEQ for an edition file -> approving adds an also-good-for-this-cut fix
 	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "cr", Digest: "d", TitleKey: "x:1", Title: "Casino Royale", Kind: string(beq.HoldBlankEdition), RelabelTo: "extended"})
 	w := call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"cr","digest":"d","titleKey":"x:1"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	fixes, _ := st.Fixes()
 	require.Len(t, fixes, 1)
-	require.Equal(t, "relabel", fixes[0].Kind)
+	require.Equal(t, "also_cut", fixes[0].Kind)
 	require.Equal(t, "extended", fixes[0].Value)
 
 	// tie -> approving the pick records a decision for that entry

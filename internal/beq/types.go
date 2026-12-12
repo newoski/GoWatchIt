@@ -88,6 +88,8 @@ type Settings struct {
 	// ApproveResolutionNotes / ApproveCodecNotes: category switches for warnings the rules already enforce
 	ApproveResolutionNotes bool
 	ApproveCodecNotes      bool
+	// UnknownLanguage: the language assumed for a track with none (blank = English)
+	UnknownLanguage string
 }
 
 // FixKind of a manual fix on a catalogue entry
@@ -97,6 +99,7 @@ const (
 	FixRelabel    FixKind = "relabel"     // treat the entry's edition as Value
 	FixExclude    FixKind = "exclude"     // never load the entry
 	FixExtraCodec FixKind = "extra_codec" // the entry is also valid for codec Value
+	FixAlsoCut    FixKind = "also_cut"    // the entry is also good for cut Value ("" or "Theatrical" = plain files); its own label stays
 )
 
 // Fix is a manual correction of one catalogue entry

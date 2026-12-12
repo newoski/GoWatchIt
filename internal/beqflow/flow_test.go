@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	l "log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -132,6 +133,7 @@ func (f *fakeEz) state() (string, []float64, int, int) {
 // Plex: one movie per rating key, as XML
 type plexItem struct {
 	key, title, file, edition, tmdb, res string
+	typ, show, season, episode           string   // TV library episodes
 	tracks                               []string // <Stream .../> attribute strings, in order
 }
 
@@ -147,9 +149,13 @@ func newFakePlex(t *testing.T, items ...plexItem) *httptest.Server {
 				if it.tmdb != "" {
 					guid = `<Guid id="tmdb://` + it.tmdb + `"/>`
 				}
-				fmt.Fprintf(w, `<MediaContainer><Video ratingKey="%s" key="/library/metadata/%s" title="%s" editionTitle="%s" type="movie">
+				typ := it.typ
+				if typ == "" {
+					typ = "movie"
+				}
+				fmt.Fprintf(w, `<MediaContainer><Video ratingKey="%s" key="/library/metadata/%s" title="%s" editionTitle="%s" type="%s" grandparentTitle="%s" parentIndex="%s" index="%s">
 <Media videoResolution="%s"><Part file="%s">%s</Part></Media>%s</Video></MediaContainer>`,
-					it.key, it.key, it.title, it.edition, it.res, it.file, streams, guid)
+					it.key, it.key, it.title, it.edition, typ, it.show, it.season, it.episode, it.res, it.file, streams, guid)
 				return
 			}
 		}
@@ -171,6 +177,8 @@ type fakeKodi struct {
 	srv     *httptest.Server
 	current atomic.Int32
 	streams int
+	idle    atomic.Bool // nothing playing yet
+	asked   atomic.Int32
 }
 
 func newFakeKodi(t *testing.T, current, streams int) *fakeKodi {
@@ -182,7 +190,12 @@ func newFakeKodi(t *testing.T, current, streams int) *fakeKodi {
 		var res any
 		switch req.Method {
 		case "Player.GetActivePlayers":
-			res = []map[string]any{{"playerid": 1, "type": "video"}}
+			k.asked.Add(1)
+			if k.idle.Load() {
+				res = []any{}
+			} else {
+				res = []map[string]any{{"playerid": 1, "type": "video"}}
+			}
 		case "Player.GetProperties":
 			ss := []map[string]any{}
 			for i := 0; i < k.streams; i++ {
@@ -232,7 +245,7 @@ func saveConfig(t *testing.T, ez *fakeEz, ha *fakeHA, kodiURL string, mutate fun
 	t.Helper()
 	u, _ := url.Parse(ez.srv.URL)
 	c := models.EZBEQConfig{
-		Enabled: true, NotifyOnLoad: true, Slots: []int{1}, URL: u.Hostname(), Port: u.Port(), Scheme: u.Scheme,
+		Enabled: true, NotifyOnLoad: true, NotifyOnUnLoad: true, Slots: []int{1}, URL: u.Hostname(), Port: u.Port(), Scheme: u.Scheme,
 		PreferredAuthor: "aron7awol, t1g8rsfan, mobe1969", HoldAICreated: true, AutoApproveThreadCuts: true,
 		ExactCodecDetection: true, KodiTrackLookup: true, KodiFollowSwitches: true, KodiURL: kodiURL,
 	}
@@ -330,6 +343,7 @@ func TestPlayFallsBackToPlexTrack(t *testing.T) {
 
 // An AI-made BEQ is held: nothing loads, the queue gets it, and every play notifies
 func TestHeldBEQNotifiesEveryPlayAndApprovalLoads(t *testing.T) {
+	_ = testStore.Undecide("cww") // the store is shared across runs (-count)
 	ez := newFakeEz(t, []beq.Entry{
 		{ID: "cww", Title: "Charlie Wilson's War", Year: 2007, Author: "remixmark", Edition: "UHD", Note: "AI Created", AudioTypes: []string{"DTS-HD MA 5.1"}, TMDB: "6538", Digest: "d1"},
 	})
@@ -409,4 +423,144 @@ func TestDescribeEpisodeAndClip(t *testing.T) {
 		t.Fatalf("clip: %s", last)
 	}
 	_ = time.Second
+}
+
+func TestSameFile(t *testing.T) {
+	plexFile := `/media/Movies/Wakanda Forever (2022)/Black Panther Wakanda Forever (2022) Remux 2160p.mkv`
+	cases := []struct {
+		kodi string
+		want bool
+	}{
+		{"", true},
+		{"x", true},
+		{"plugin://plugin.video.plexkodiconnect/movies/?plex_id=42&plex_type=movie&mode=play", true},
+		{"plugin://plugin.video.plexkodiconnect/movies/?plex_id=43&plex_type=movie&mode=play", false},
+		{"smb://TOWER/Movies/Wakanda%20Forever%20(2022)/Black%20Panther%20Wakanda%20Forever%20(2022)%20Remux%202160p.mkv", true},
+		{"smb://TOWER/Movies/Iron Man (2008)/Iron Man (2008).mkv", false},
+		{"http://192.168.50.233:32400/library/parts/99/1700000000/file.mkv?X-Plex-Token=abc", true},
+		{"nfs://tower/mnt/user/Movies/Black Panther Wakanda Forever (2022) Remux 2160p.MKV", true},
+	}
+	for _, c := range cases {
+		if got := sameFile(c.kodi, "42", plexFile); got != c.want {
+			t.Errorf("%q: %v", c.kodi, got)
+		}
+	}
+}
+
+func TestClassify(t *testing.T) {
+	mk := func(typ, title, gp, pi, idx, file string) *models.MediaContainer {
+		mc := &models.MediaContainer{}
+		mc.Video.Type, mc.Video.Title, mc.Video.GrandparentTitle = typ, title, gp
+		mc.Video.ParentIndex, mc.Video.Index = pi, idx
+		mc.Video.Media.Part.File = file
+		return mc
+	}
+	log := slog.Default()
+	cases := []struct {
+		name   string
+		mc     *models.MediaContainer
+		cfg    models.EZBEQConfig
+		kind   string
+		parent string
+		se, ep int
+	}{
+		{"plex tv library", mk("episode", "Echoes", "Hawkeye (2021)", "1", "3", "/tv/Hawkeye/Season 01/Hawkeye - S01E03.mkv"), models.EZBEQConfig{}, KindEpisode, "Hawkeye", 1, 3},
+		{"disney file in movies", mk("movie", "Seekest Thou the Road", "", "", "", "/m/Agatha.All.Along.101.Seekest.Thou.The.Road.WEB-DL.mkv"), models.EZBEQConfig{}, KindEpisode, "Agatha All Along", 1, 1},
+		{"SxxEyy file in movies", mk("movie", "Pilot", "", "", "", "/m/Some Show - S02E10 - Pilot.mkv"), models.EZBEQConfig{}, KindEpisode, "Some Show", 2, 10},
+		{"movie", mk("movie", "Blade Runner 2049", "", "", "", "/m/Blade.Runner.2049.2017.2160p.mkv"), models.EZBEQConfig{}, KindMovie, "", 0, 0},
+		{"movie with spaces", mk("movie", "U-571", "", "", "", "/m/U-571 (2000) Remux 2160p.mkv"), models.EZBEQConfig{}, KindMovie, "", 0, 0},
+		{"clip", mk("movie", "Thor Ragnorak Post Credits Scene #2", "", "", "", "/m/Thor Ragnorak Post-Credits Scene #2 (2017).mkv"), models.EZBEQConfig{}, KindClip, "Thor Ragnorak", 0, 0},
+		{"tv folder setting", mk("movie", "Some Special", "", "", "", "/media/Movies/Series/Some Special.mkv"), models.EZBEQConfig{TVPaths: "/media/movies/series"}, KindEpisode, "Some Special", 0, 0},
+		{"custom episode pattern", mk("movie", "x", "", "", "", "/m/Show_Name_s3e7.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(?i)^(?P<show>.+?)_s(?P<season>\d+)e(?P<episode>\d+)`}, KindEpisode, "Show Name", 3, 7},
+		{"custom clip pattern", mk("movie", "Iron Man - Stinger", "", "", "", "/m/a.mkv"), models.EZBEQConfig{ClipTitlePatterns: `\s*-\s*Stinger$`}, KindClip, "Iron Man", 0, 0},
+		{"bad pattern falls back", mk("movie", "x", "", "", "", "/m/Agatha.All.Along.102.X.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(`}, KindEpisode, "Agatha All Along", 1, 2},
+	}
+	for _, c := range cases {
+		s := Subject{Kind: KindMovie, Title: c.mc.Video.Title}
+		classify(&s, c.mc, c.cfg, log)
+		if s.Kind != c.kind || s.Parent != c.parent || s.File.Season != c.se || s.File.Episode != c.ep {
+			t.Errorf("%s: %s %q %d %d", c.name, s.Kind, s.Parent, s.File.Season, s.File.Episode)
+		}
+	}
+}
+
+func TestSkipped(t *testing.T) {
+	mc := &models.MediaContainer{}
+	mc.Video.Media.Part.File = `\\TOWER\media\Concerts\Dispatch Live (2011).mkv`
+	if skip, _ := skipped(Subject{Kind: KindMovie}, mc, models.EZBEQConfig{SkipPaths: " /media/concerts , /media/sports"}); !skip {
+		t.Fatal("skip path not honoured")
+	}
+	if skip, _ := skipped(Subject{Kind: KindMovie}, mc, models.EZBEQConfig{SkipPaths: "/media/sports"}); skip {
+		t.Fatal("skipped by the wrong path")
+	}
+	mc.Video.Type = "episode"
+	if skip, _ := skipped(Subject{Kind: KindEpisode}, mc, models.EZBEQConfig{EnableTVBEQ: false}); !skip {
+		t.Fatal("TV off not honoured")
+	}
+	mc.Video.Type = "movie"
+	if skip, _ := skipped(Subject{Kind: KindEpisode}, mc, models.EZBEQConfig{EnableTVBEQ: false}); skip {
+		t.Fatal("episode file in a movie library follows the movies")
+	}
+}
+
+// An episode from a Plex TV library: show, season and episode come from Plex, the TV switch applies
+func TestPlayTVLibraryEpisode(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{
+		{ID: "hk1", Title: "Hawkeye", Year: 2021, Author: "aron7awol", AudioTypes: []string{"Atmos"}, ContentType: "TV", Season: "1", Episodes: "1-2", Digest: "a"},
+		{ID: "hk2", Title: "Hawkeye", Year: 2021, Author: "aron7awol", AudioTypes: []string{"Atmos"}, ContentType: "TV", Season: "1", Episodes: "3-6", Digest: "b"},
+		{ID: "movie", Title: "Hawkeye", Year: 2021, Author: "aron7awol", AudioTypes: []string{"Atmos"}, Digest: "c"},
+	})
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, "", func(c *models.EZBEQConfig) { c.KodiTrackLookup = false; c.EnableTVBEQ = true })
+	px := newFakePlex(t, plexItem{key: "301", title: "Echoes", res: "4k", typ: "episode", show: "Hawkeye (2021)", season: "1", episode: "3",
+		file: "/tv/Hawkeye (2021)/Season 01/Hawkeye (2021) - S01E03 - Echoes.mkv", tracks: []string{atmos}})
+	pc := fakePlexClient(t, px)
+	if err := play(t, pc, ez, ha, "301", "", 2021); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _, _ := ez.state(); last != "hk2" {
+		t.Fatalf("episode 3 loaded %s", last)
+	}
+	// TV switched off: unloads, loads nothing
+	saveConfig(t, ez, ha, "", func(c *models.EZBEQConfig) { c.KodiTrackLookup = false; c.EnableTVBEQ = false })
+	if err := play(t, pc, ez, ha, "301", "", 2021); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("TV off loaded %s", last)
+	}
+}
+
+// Kodi's player isn't up when the play event arrives: Plex's stored track is used (stereo here, so nothing
+// loads) and the watch picks up the Atmos track once Kodi reports it
+func TestKodiNotPlayingYet(t *testing.T) {
+	retryWait = 10 * time.Millisecond
+	defer func() { retryWait = time.Second }()
+	ez := newFakeEz(t, []beq.Entry{{ID: "aron", Title: "W", Year: 2022, Author: "aron7awol", AudioTypes: []string{"Atmos"}, TMDB: "505642", Digest: "a"}})
+	k := newFakeKodi(t, 1, 2)
+	k.idle.Store(true)
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiPollSeconds = 1; c.KodiConfirmPolls = 1 })
+	stereoSel := strings.Replace(stereo, `displayTitle`, `selected="1" displayTitle`, 1)
+	atmosPlain := strings.Replace(strings.Replace(atmos, ` default="1"`, "", 1), ` selected="1"`, "", 1)
+	px := newFakePlex(t, plexItem{key: "1", title: "W", tmdb: "505642", res: "4k", file: "/m/W (2022).mkv", tracks: []string{stereoSel, atmosPlain}})
+	defer StopWatching()
+	if err := play(t, fakePlexClient(t, px), ez, ha, "1", "505642", 2022); err != nil {
+		t.Fatal(err)
+	}
+	if k.asked.Load() != 3 {
+		t.Fatalf("Kodi asked %d times, want 3 tries", k.asked.Load())
+	}
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("stereo (Plex's track) loaded %s", last)
+	}
+	k.idle.Store(false) // Kodi starts playing, on the Atmos track
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if last, _, _, _ := ez.state(); last == "aron" {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("the watch never loaded the Atmos BEQ")
 }

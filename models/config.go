@@ -53,6 +53,28 @@ type EZBEQConfig struct {
 	KodiURL            string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
 	KodiUser           string `json:"kodiuser" db:"kodi_user" default:"''"`
 	KodiPassword       string `json:"kodipassword" db:"kodi_password" default:"''"`
+	// Kodi timing (0 = built-in default): port when the address has none, seconds between checks, checks a
+	// switch must hold for, seconds to wait for an answer
+	KodiPort           string `json:"kodiport" db:"kodi_port" default:"''"`
+	KodiPollSeconds    int    `json:"kodipollseconds" db:"kodi_poll_seconds" default:"0"`
+	KodiConfirmPolls   int    `json:"kodiconfirmpolls" db:"kodi_confirm_polls" default:"0"`
+	KodiTimeoutSeconds int    `json:"koditimeoutseconds" db:"kodi_timeout_seconds" default:"0"`
+
+	// Where things are (blank = built-in default):
+	// libraries the "Scan whole library" button checks (comma separated Plex library names; blank = all movie
+	// libraries / all TV libraries; "none" skips that kind)
+	ScanMovieLibraries string `json:"scanmovielibraries" db:"scan_movie_libraries" default:"''"`
+	ScanTVLibraries    string `json:"scantvlibraries" db:"scan_tv_libraries" default:"''"`
+	// file or folder paths that never get a BEQ (comma separated; a file whose path starts with or contains one)
+	SkipPaths string `json:"skippaths" db:"skip_paths" default:"''"`
+	// file paths whose files are TV episodes even in a movie library (comma separated)
+	TVPaths string `json:"tvpaths" db:"tv_paths" default:"''"`
+	// regular expressions, several separated by " || ": episode files kept in a movie library (named groups
+	// show, season, episode) and post-credits clip titles (the film is what's left after removing the match)
+	EpisodeFilePatterns string `json:"episodefilepatterns" db:"episode_file_patterns" default:"''"`
+	ClipTitlePatterns   string `json:"cliptitlepatterns" db:"clip_title_patterns" default:"''"`
+	// the language assumed for a track Plex has no language for
+	UnknownLanguage string `json:"unknownlanguage" db:"unknown_language" default:"''"`
 }
 
 // MV modes for EZBEQConfig.MVMode
