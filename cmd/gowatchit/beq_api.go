@@ -12,6 +12,7 @@ import (
 	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/logger"
 )
 
@@ -34,6 +35,9 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.POST("/fixes/:id", beqSetFix)
 	g.DELETE("/fixes/:id", beqDeleteFix)
 	g.POST("/override", beqOverride)
+	g.GET("/classify", func(c *gin.Context) {
+		c.JSON(http.StatusOK, beqflow.Classify(c.Query("path"), c.Query("title"), config.GetEZBeqConfig()))
+	})
 }
 
 func store(c *gin.Context) *beqstore.Store {
@@ -151,7 +155,7 @@ func beqApprove(c *gin.Context) {
 	}
 	entry := beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}
 	switch beq.HoldKind(it.Kind) {
-	case beq.HoldBlankEdition:
+	case beq.HoldBlankEdition, beq.HoldCutForPlain:
 		// "also good for this cut", not a relabel: a relabel would take the BEQ away from the plain file of the same film
 		if _, err := st.AddFix(beqstore.FixRow{EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
 			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue"}); err != nil {

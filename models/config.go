@@ -45,6 +45,8 @@ type EZBEQConfig struct {
 	AutoApproveThreadCuts  bool `json:"autoapprovethreadcuts" db:"auto_approve_thread_cuts" default:"1"`
 	ApproveResolutionNotes bool `json:"approveresolutionnotes" db:"approve_resolution_notes" default:"0"`
 	ApproveCodecNotes      bool `json:"approvecodecnotes" db:"approve_codec_notes" default:"0"`
+	// a plain file whose only BEQs name a cut: offer that BEQ in the review queue (replaces loose edition matching)
+	OfferCutForPlain bool `json:"offercutforplain" db:"offer_cut_for_plain" default:"1"`
 	// codec detection: Plex's technical fields (off = GoWatchIt's original display-name logic)
 	ExactCodecDetection bool `json:"exactcodecdetection" db:"exact_codec_detection" default:"1"`
 	// ask Kodi which audio track is playing (PlexKodiConnect), and follow track switches while playing

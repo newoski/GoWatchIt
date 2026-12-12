@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -97,4 +98,26 @@ func TestFixAndOverrideEndpoints(t *testing.T) {
 	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"tmdb:1","mode":""}`).Code)
 	o, _ = st.Override("tmdb:1")
 	require.Nil(t, o)
+}
+
+func TestApproveCutForPlainAndClassify(t *testing.T) {
+	r, st := beqRouter(t)
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "an", Digest: "d", TitleKey: "x:9", Title: "Apocalypse Now", Kind: string(beq.HoldCutForPlain)})
+	w := call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"an","digest":"d","titleKey":"x:9"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	fixes, _ := st.Fixes()
+	found := false
+	for _, f := range fixes {
+		if f.EntryID == "an" && f.Kind == "also_cut" && f.Value == "" && f.Enabled {
+			found = true
+		}
+	}
+	require.True(t, found, "%+v", fixes)
+
+	w = call(t, r, http.MethodGet, "/api/beq/classify?path="+url.QueryEscape("/media/Movies/Agatha.All.Along.103.Through.Many.Miles.mkv"), "")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"kind":"episode"`)
+	require.Contains(t, w.Body.String(), `"show":"Agatha All Along"`)
+	w = call(t, r, http.MethodGet, "/api/beq/classify?title="+url.QueryEscape("Iron Man Post Credits Scene"), "")
+	require.Contains(t, w.Body.String(), `"film":"Iron Man"`)
 }

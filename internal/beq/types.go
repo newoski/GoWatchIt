@@ -90,6 +90,9 @@ type Settings struct {
 	ApproveCodecNotes      bool
 	// UnknownLanguage: the language assumed for a track with none (blank = English)
 	UnknownLanguage string
+	// OfferCutForPlain: a plain file whose only BEQs name a cut ("Final Cut", "Extended") gets that BEQ in the
+	// review queue instead of no match (GoWatchIt's old "loose edition matching" loaded it without asking)
+	OfferCutForPlain bool
 }
 
 // FixKind of a manual fix on a catalogue entry
@@ -170,6 +173,7 @@ const (
 	HoldWarning      HoldKind = "warning"
 	HoldAI           HoldKind = "ai"
 	HoldBlankEdition HoldKind = "blank_edition"
+	HoldCutForPlain  HoldKind = "cut_for_plain" // plain file, but the only BEQ for the track names a cut
 	HoldTie          HoldKind = "tie"
 	HoldPinUpdated   HoldKind = "pin_updated"
 )

@@ -159,6 +159,33 @@ func TestCasinoRoyaleAlsoCutFix(t *testing.T) {
 	}
 }
 
+func TestCutForPlainOffered(t *testing.T) {
+	e := Entry{ID: "fc", Title: "Apocalypse Now", Year: 1979, Author: "aron7awol", Edition: "Final Cut", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "x"}
+	blank := Entry{ID: "b", Title: "Apocalypse Now", Year: 1979, Author: "mobe1969", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "y"}
+	plain := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}
+	s := defaultSettings()
+	s.OfferCutForPlain = true
+	r := Select(plain, []Entry{e}, s, nil)
+	if r.Status != StatusHeld || r.Held.Hold.Kind != HoldCutForPlain {
+		t.Fatalf("offered: %s %+v", r.Status, r.Held)
+	}
+	// approving adds "also good for plain files"
+	d := &Decisions{Fixes: []Fix{{EntryID: "fc", Kind: FixAlsoCut, Value: r.Held.Hold.RelabelTo, Enabled: true}}}
+	if r = Select(plain, []Entry{e}, s, d); r.Status != StatusLoads {
+		t.Fatalf("approved: %s", r.Status)
+	}
+	// a BEQ that fits a plain file always beats the offer, whatever the author order
+	if r = Select(plain, []Entry{e, blank}, s, nil); r.Status != StatusLoads || r.Chosen.ID != "b" {
+		t.Fatalf("blank should win: %s %v", r.Status, r.Chosen)
+	}
+	// a file with a different cut is still not offered
+	other := plain
+	other.Edition = "Redux"
+	if r = Select(other, []Entry{e}, s, nil); r.Status != StatusNoMatch {
+		t.Fatalf("redux file: %s", r.Status)
+	}
+}
+
 func TestAlsoCutForPlainFile(t *testing.T) {
 	e := Entry{ID: "fc", Title: "Apocalypse Now", Year: 1979, Author: "aron7awol", Edition: "Final Cut", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "x"}
 	plain := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}

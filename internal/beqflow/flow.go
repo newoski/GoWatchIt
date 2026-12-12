@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"regexp"
@@ -46,6 +47,7 @@ type Subject struct {
 	Track     string   `json:"track"`       // human description of the playing track
 	TrackFrom string   `json:"trackSource"` // "kodi", "plex", or "plex (kodi did not answer)"
 	CodecFrom string   `json:"codecSource"` // "exact", "original logic"
+	KindFrom  string   `json:"kindSource"`  // how the kind was decided, in words for the page
 	FileName  string   `json:"fileName"`
 	kodiIndex int
 	kodi      *kodi.Client
@@ -170,6 +172,7 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 		ep, _ := strconv.Atoi(v.Index)
 		s.Kind, s.Parent = KindEpisode, plex.CleanShowName(v.GrandparentTitle)
 		s.File.Season, s.File.Episode = se, ep
+		s.KindFrom = "TV episode: from a Plex TV library"
 		return
 	}
 	// an episode file kept in a movie library
@@ -181,11 +184,13 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 	if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
 		s.Kind, s.Parent = KindEpisode, show
 		s.File.Season, s.File.Episode = season, ep
+		s.KindFrom = "TV episode: its file name looks like an episode (episode file name patterns)"
 		return
 	}
 	if strings.TrimSpace(cfg.TVPaths) != "" && plex.PathMatches(path, cfg.TVPaths) {
 		// in a TV folder but no season/episode in the name: the show's BEQs for any episode
-		s.Kind, s.Parent = KindEpisode, plex.CleanShowName(firstNonEmpty(v.GrandparentTitle, v.Title))
+		s.Kind, s.Parent = KindEpisode, firstNonEmpty(plex.ShowFromTVPath(path, cfg.TVPaths), plex.CleanShowName(v.Title))
+		s.KindFrom = "TV episode: it's in one of your TV folders; the show is the folder name below it, with no season/episode in the file name, any of the show's BEQs can match (if several tie, you pick one in the review queue)"
 		return
 	}
 	clipPats, err := plex.Patterns(cfg.ClipTitlePatterns, plex.DefaultClipTitlePatterns)
@@ -195,7 +200,49 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 	}
 	if parent := plex.ParentOfClipWith(v.Title, clipPats); parent != "" {
 		s.Kind, s.Parent = KindClip, parent
+		s.KindFrom = "Post-credits clip: its title looks like one (clip title patterns); uses " + parent + "'s BEQ"
+		return
 	}
+	s.KindFrom = "Movie"
+}
+
+// Classification is what the "check a file" box on the Current matches page shows
+type Classification struct {
+	Kind     string   `json:"kind"`
+	Show     string   `json:"show,omitempty"`
+	Film     string   `json:"film,omitempty"`
+	Season   int      `json:"season,omitempty"`
+	Episode  int      `json:"episode,omitempty"`
+	How      string   `json:"how"`
+	Skipped  bool     `json:"skipped"`
+	SkipWhy  string   `json:"skipWhy,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// Classify shows how a file in a movie library would be treated with the current settings (no Plex needed):
+// path is the file path as Plex sees it, title the Plex title
+func Classify(path, title string, cfg models.EZBEQConfig) Classification {
+	mc := &models.MediaContainer{}
+	mc.Video.Type, mc.Video.Title = "movie", title
+	mc.Video.Media.Part.File = path
+	s := Subject{Kind: KindMovie, Title: title}
+	c := Classification{}
+	if _, err := plex.Patterns(cfg.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns); err != nil {
+		c.Warnings = append(c.Warnings, "Your episode file name patterns have an error, so the built-in ones are used: "+err.Error())
+	}
+	if _, err := plex.Patterns(cfg.ClipTitlePatterns, plex.DefaultClipTitlePatterns); err != nil {
+		c.Warnings = append(c.Warnings, "Your clip title patterns have an error, so the built-in ones are used: "+err.Error())
+	}
+	classify(&s, mc, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	c.Kind, c.How = s.Kind, s.KindFrom
+	switch s.Kind {
+	case KindEpisode:
+		c.Show, c.Season, c.Episode = s.Parent, s.File.Season, s.File.Episode
+	case KindClip:
+		c.Film = s.Parent
+	}
+	c.Skipped, c.SkipWhy = skipped(s, mc, cfg)
+	return c
 }
 
 // sameFile: is Kodi playing this Plex item? PlexKodiConnect add-on paths carry plex_id; direct paths (smb://,
@@ -422,6 +469,7 @@ func Settings(cfg models.EZBEQConfig) beq.Settings {
 		ApproveResolutionNotes: cfg.ApproveResolutionNotes,
 		ApproveCodecNotes:      cfg.ApproveCodecNotes,
 		UnknownLanguage:        cfg.UnknownLanguage,
+		OfferCutForPlain:       cfg.OfferCutForPlain,
 	}
 }
 

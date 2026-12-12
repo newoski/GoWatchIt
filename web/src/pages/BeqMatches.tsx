@@ -5,7 +5,7 @@ import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useToast } from '../components/providers/toast';
-import { beqApi, entryLabel, type BeqMatch, type ScanStatus } from '../types/beq';
+import { beqApi, entryLabel, type BeqMatch, type Classification, type ScanStatus } from '../types/beq';
 
 const FILTERS = ['All', 'Loads', 'Held', 'No match', 'Overridden'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -30,6 +30,18 @@ export default function BeqMatches() {
     const [filter, setFilter] = useState<Filter>('All');
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState<string | null>(null);
+    const [testPath, setTestPath] = useState('');
+    const [testTitle, setTestTitle] = useState('');
+    const [tested, setTested] = useState<Classification | null>(null);
+
+    const checkFile = async () => {
+        try {
+            const q = new URLSearchParams({ path: testPath, title: testTitle });
+            setTested(await beqApi<Classification>(`/classify?${q.toString()}`));
+        } catch (e) {
+            addToast({ title: 'Check a file', description: (e as Error).message, variant: 'destructive' });
+        }
+    };
 
     const load = async () => {
         try {
@@ -96,7 +108,7 @@ export default function BeqMatches() {
 
     return (
         <Container className="max-w-6xl">
-            <PageHeader title="Current matches" description="What each movie would load, and why. Overrides apply from the next play." />
+            <PageHeader title="Current matches" description="What each movie, episode and post-credits clip would load, and why. Overrides apply from the next play." />
             <Card className="mb-4">
                 <CardContent className="p-4 flex flex-wrap items-center gap-3">
                     <Button onClick={startScan} disabled={scan?.running}>
@@ -117,12 +129,42 @@ export default function BeqMatches() {
                 </CardContent>
             </Card>
 
+            <Card className="mb-4">
+                <CardContent className="p-4 space-y-2">
+                    <div className="text-sm font-medium">Check a file: movie, TV episode or post-credits clip?</div>
+                    <div className="text-xs text-muted-foreground">
+                        Files in a Plex TV library are always episodes. Files in a movie library are movies unless the file name
+                        looks like an episode (e.g. <code>Show.Name.101.Title.mkv</code> or <code>Show Name - S01E02 - Title.mkv</code>),
+                        the file is in one of your "TV folders inside movie libraries", or the Plex title looks like a post-credits clip
+                        (e.g. "Iron Man Post Credits Scene"). Episodes use the show's TV BEQs; clips use the film's BEQ.
+                        Paste a path as Plex shows it (Get Info → Files) to see which applies with your current settings.
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-[2] min-w-[240px]"
+                            placeholder="File path, e.g. /media/Movies/Agatha.All.Along.101.Seekest.Thou.The.Road.mkv" value={testPath} onChange={e => setTestPath(e.target.value)} />
+                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1 min-w-[160px]"
+                            placeholder="Plex title (optional)" value={testTitle} onChange={e => setTestTitle(e.target.value)} />
+                        <Button size="sm" onClick={checkFile} disabled={!testPath && !testTitle}>Check</Button>
+                    </div>
+                    {tested && (
+                        <div className="text-sm">
+                            <b>{tested.kind === 'episode' ? 'TV episode' : tested.kind === 'clip' ? 'Post-credits clip' : 'Movie'}</b>
+                            {tested.kind === 'episode' && ` · show "${tested.show}"${tested.season ? ` · season ${tested.season}, episode ${tested.episode}` : ' · no season/episode found'}`}
+                            {tested.kind === 'clip' && ` · uses "${tested.film}"'s BEQ`}
+                            <div className="text-xs text-muted-foreground">{tested.how}</div>
+                            {tested.skipped && <div className="text-xs">No BEQ for this file: {tested.skipWhy}</div>}
+                            {(tested.warnings || []).map(w => <div key={w} className="text-xs text-destructive">{w}</div>)}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
             <Card>
                 <CardContent className="p-0">
                     <table className="w-full text-sm">
                         <thead className="bg-muted text-left">
                             <tr>
-                                <th className="p-2">Movie</th>
+                                <th className="p-2">Title</th>
                                 <th className="p-2">Status</th>
                                 <th className="p-2">Will load</th>
                                 <th className="p-2">Why</th>
@@ -137,6 +179,9 @@ export default function BeqMatches() {
                                             <button className="text-left hover:underline" onClick={() => setOpen(open === m.subject.titleKey ? null : m.subject.titleKey)}>
                                                 {m.subject.title} {m.subject.year ? `(${m.subject.year})` : ''}
                                             </button>
+                                            {m.subject.kind !== 'movie' && m.subject.kindSource && (
+                                                <div className="text-xs text-muted-foreground">{m.subject.kindSource}</div>
+                                            )}
                                             <div className="text-xs text-muted-foreground">
                                                 {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition || 'plain', m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
                                             </div>

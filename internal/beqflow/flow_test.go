@@ -471,6 +471,8 @@ func TestClassify(t *testing.T) {
 		{"movie with spaces", mk("movie", "U-571", "", "", "", "/m/U-571 (2000) Remux 2160p.mkv"), models.EZBEQConfig{}, KindMovie, "", 0, 0},
 		{"clip", mk("movie", "Thor Ragnorak Post Credits Scene #2", "", "", "", "/m/Thor Ragnorak Post-Credits Scene #2 (2017).mkv"), models.EZBEQConfig{}, KindClip, "Thor Ragnorak", 0, 0},
 		{"tv folder setting", mk("movie", "Some Special", "", "", "", "/media/Movies/Series/Some Special.mkv"), models.EZBEQConfig{TVPaths: "/media/movies/series"}, KindEpisode, "Some Special", 0, 0},
+		{"tv folder, show folder", mk("movie", "Glorious Purpose", "", "", "", `\\TOWER\Media\Movies\Series\Loki (2021)\Loki ep1.mkv`), models.EZBEQConfig{TVPaths: "/media/movies/series/"}, KindEpisode, "Loki", 0, 0},
+		{"tv folder, SxxEyy in name", mk("movie", "Glorious Purpose", "", "", "", "/media/Movies/Series/Loki/Loki - S01E01 - Glorious Purpose.mkv"), models.EZBEQConfig{TVPaths: "/media/movies/series"}, KindEpisode, "Loki", 1, 1},
 		{"custom episode pattern", mk("movie", "x", "", "", "", "/m/Show_Name_s3e7.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(?i)^(?P<show>.+?)_s(?P<season>\d+)e(?P<episode>\d+)`}, KindEpisode, "Show Name", 3, 7},
 		{"custom clip pattern", mk("movie", "Iron Man - Stinger", "", "", "", "/m/a.mkv"), models.EZBEQConfig{ClipTitlePatterns: `\s*-\s*Stinger$`}, KindClip, "Iron Man", 0, 0},
 		{"bad pattern falls back", mk("movie", "x", "", "", "", "/m/Agatha.All.Along.102.X.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(`}, KindEpisode, "Agatha All Along", 1, 2},

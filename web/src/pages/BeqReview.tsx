@@ -11,6 +11,7 @@ const KIND_TEXT: Record<string, string> = {
     warning: 'Author warning',
     ai: 'AI-made',
     blank_edition: 'Blank BEQ for an edition file',
+    cut_for_plain: 'Cut-labelled BEQ for a plain file',
     tie: 'Tie: pick one',
     pin_updated: 'Pinned BEQ updated',
 };
@@ -89,7 +90,7 @@ export default function BeqReview() {
                             ) : it.status === 'pending' && (
                                 <div className="flex gap-2">
                                     <Button size="sm" onClick={() => act('/queue/approve', it)}>
-                                        {it.kind === 'blank_edition' ? `Approve: use it for "${it.relabelTo}"` : 'Approve'}
+                                        {it.kind === 'blank_edition' ? `Approve: use it for "${it.relabelTo}"` : it.kind === 'cut_for_plain' ? 'Approve: my file is that cut' : 'Approve'}
                                     </Button>
                                     <Button size="sm" variant="destructive" onClick={() => act('/queue/block', it)}>Block</Button>
                                 </div>

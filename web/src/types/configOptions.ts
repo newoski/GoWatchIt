@@ -178,11 +178,25 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
-                key: 'tvpaths',
-                label: 'TV Folders Inside Movie Libraries',
-                description: 'Folders whose files are TV episodes even though they sit in a movie library, comma separated (part of the path is enough). Files there use the show\'s TV BEQs; season and episode come from the file name when it has them.',
+                key: 'episodefilepatterns',
+                label: 'TV in Movie Libraries: Episode File Names',
+                description: 'Files in a movie library whose name looks like an episode are treated as TV episodes, anywhere in the library. Built in: Show.Name.101.Title.mkv (season 1, episode 01, the Disney+/WEB-DL style) and Show Name - S01E02 - Title.mkv. Leave blank to use those. Advanced: your own regular expressions with (?P<show>…) (?P<season>…) (?P<episode>…) groups, several separated by ||; they replace the built-in ones. Test with “Check a file” on the Current matches page.',
                 type: 'text',
-                placeholder: '/media/Movies/Disney+ Series',
+                section: 'ezbeq'
+            },
+            {
+                key: 'tvpaths',
+                label: 'TV in Movie Libraries: TV Folders',
+                description: 'Only needed if you keep TV episodes inside a movie library (Plex TV libraries are handled automatically). List the folders that hold them, comma separated, as Plex shows the path (Get Info → Files); part of the path is enough. Each sub-folder is taken as the show name: /media/Movies/Series/Loki (2021)/… → show "Loki". Season and episode come from the file name when it has them. Test a path with “Check a file” on the Current matches page.',
+                type: 'text',
+                placeholder: '/media/Movies/Series',
+                section: 'ezbeq'
+            },
+            {
+                key: 'cliptitlepatterns',
+                label: 'TV in Movie Libraries: Post-Credits Clip Titles',
+                description: 'Plex titles that look like a post-credits clip ("Iron Man Post Credits Scene #2", "Shang-Chi Mid-Credits Scene") load the film\'s BEQ. Leave blank for the built-in rule. Advanced: your own regular expressions, separated by ||; the film is the title with the match removed.',
+                type: 'text',
                 section: 'ezbeq'
             },
             {
@@ -191,21 +205,6 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 description: 'Files under these folders never get a BEQ (concerts, sports, home videos), comma separated (part of the path is enough). Paths as Plex sees them.',
                 type: 'text',
                 placeholder: '/media/Concerts, /media/Sports',
-                section: 'ezbeq'
-            },
-            {
-                key: 'episodefilepatterns',
-                label: 'Episode File Name Patterns',
-                description: 'Regular expressions for episode files kept in a movie library, separated by ||, with (?P<show>) (?P<season>) (?P<episode>) groups. Blank = built-in: Show.101.Title and Show - S01E02.',
-                type: 'text',
-                placeholder: '^(?P<show>[^ ]+?)\\.(?P<season>\\d{1,2})(?P<episode>\\d{2})\\.',
-                section: 'ezbeq'
-            },
-            {
-                key: 'cliptitlepatterns',
-                label: 'Post-Credits Clip Title Patterns',
-                description: 'Regular expressions, separated by ||, for post-credits clip titles; the film is the title with the match removed. Blank = built-in ("… Post Credits Scene #2", "… Mid-Credits Scene").',
-                type: 'text',
                 section: 'ezbeq'
             },
             {
@@ -228,6 +227,14 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 key: 'autoapprovethreadcuts',
                 label: 'Auto-approve Cuts the Thread Confirms',
                 description: 'A blank BEQ (no cut named) loads for an edition file when its author said in the BEQ thread it fits that cut. Off = those go to the review queue too.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'offercutforplain',
+                label: 'Offer Cut-Labelled BEQs for Plain Files',
+                description: 'Your file has no cut named, and the only BEQ for its track is labelled with one (e.g. "Final Cut", "Extended"). On = that BEQ waits in the review queue, so you can confirm your file is that cut. Off = nothing loads. (Replaces the old Loose Edition Matching, which loaded it without asking.)',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq'

@@ -33,6 +33,7 @@ export interface BeqSubject {
     title: string;
     year: number;
     kind: string;
+    kindSource?: string;
     parent?: string;
     file: { Codec: string; Resolution: string; Edition: string; Languages: string[] | null };
     track: string;
@@ -112,4 +113,16 @@ export async function beqApi<T>(path: string, init?: RequestInit): Promise<T> {
         throw new Error((body as { error?: string }).error || `HTTP ${res.status}`);
     }
     return body as T;
+}
+
+export interface Classification {
+    kind: 'movie' | 'episode' | 'clip';
+    show?: string;
+    film?: string;
+    season?: number;
+    episode?: number;
+    how: string;
+    skipped: boolean;
+    skipWhy?: string;
+    warnings?: string[];
 }

@@ -258,3 +258,31 @@ func PathMatches(path, list string) bool {
 	}
 	return false
 }
+
+// ShowFromTVPath names the show for a file in one of the TV folders (comma separated): the first folder below
+// the TV folder ("/Movies/Series/Loki (2021)/Loki ep 1.mkv" -> "Loki"), else the file name without its
+// extension. "" when the path isn't in a TV folder.
+func ShowFromTVPath(path, list string) string {
+	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), `\`, "/")) }
+	p := strings.ReplaceAll(path, `\`, "/")
+	lp := strings.ToLower(p)
+	for _, x := range strings.Split(list, ",") {
+		x = strings.TrimRight(norm(x), "/")
+		if x == "" {
+			continue
+		}
+		i := strings.Index(lp, x)
+		if i < 0 {
+			continue
+		}
+		rest := strings.TrimLeft(p[i+len(x):], "/")
+		if j := strings.Index(rest, "/"); j > 0 {
+			return CleanShowName(strings.ReplaceAll(rest[:j], ".", " "))
+		}
+		if k := strings.LastIndex(rest, "."); k > 0 {
+			rest = rest[:k]
+		}
+		return CleanShowName(rest)
+	}
+	return ""
+}

@@ -336,6 +336,11 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	if !confirmed && fit.kind == editionBlankForEdit && s.AutoApproveThreadCuts && threadConfirms(d, e, fileCut) {
 		fit = editionFit{kind: editionMatch, shared: len(fileCut)}
 	}
+	cutForPlain := false
+	if fit.kind == editionNoMatch && len(fileCut) == 0 && s.OfferCutForPlain && !label.Generic() {
+		// plain file, BEQ for a named cut: offered for review, ranked below any BEQ that fits a plain file
+		fit, cutForPlain = editionFit{kind: editionBlankForEdit}, true
+	}
 	if fit.kind == editionNoMatch {
 		return fmt.Sprintf("a different cut (%s)", strings.TrimSpace(e.Edition)), false, nil, nil
 	}
@@ -344,6 +349,9 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	// holds, most specific first
 	switch {
 	case approved:
+	case cutForPlain:
+		hold = &Hold{Kind: HoldCutForPlain, RelabelTo: "",
+			Text: fmt.Sprintf("Your file has no cut named; the only BEQ for its track is labelled \"%s\". Is your file that cut?", strings.TrimSpace(e.Edition))}
 	case fit.kind == editionBlankForEdit:
 		hold = &Hold{Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
 			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition))}
