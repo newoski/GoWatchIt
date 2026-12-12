@@ -96,15 +96,130 @@ export default function BeqMatches() {
             const st = m.status === 'Never' ? 'Overridden' : m.status;
             if (filter !== 'All' && st !== filter) return false;
             if (!q) return true;
-            return m.subject.title.toLowerCase().includes(q) || (m.chosenText || '').toLowerCase().includes(q);
+            return m.subject.title.toLowerCase().includes(q) || (m.chosenText || '').toLowerCase().includes(q)
+                || (m.subject.parent || '').toLowerCase().includes(q);
         });
     }, [matches, filter, search]);
+
+    // TV episodes are shown as one line per show, opening to its seasons, each opening to its episodes
+    const [openShows, setOpenShows] = useState<Set<string>>(new Set());
+    const [openSeasons, setOpenSeasons] = useState<Set<string>>(new Set());
+    const toggle = (set: Set<string>, setter: (s: Set<string>) => void, key: string) => {
+        const next = new Set(set);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        setter(next);
+    };
+    type Row = { kind: 'title'; m: BeqMatch } | { kind: 'show'; show: string; seasons: [number, BeqMatch[]][]; all: BeqMatch[] };
+    const rows = useMemo<Row[]>(() => {
+        const shows = new Map<string, BeqMatch[]>();
+        const out: Row[] = [];
+        for (const m of shown) {
+            if (m.subject.kind === 'episode' && m.subject.parent) {
+                const list = shows.get(m.subject.parent) || [];
+                list.push(m);
+                shows.set(m.subject.parent, list);
+            } else {
+                out.push({ kind: 'title', m });
+            }
+        }
+        for (const [show, all] of shows) {
+            const bySeason = new Map<number, BeqMatch[]>();
+            for (const m of all) {
+                const n = m.subject.file.Season || 0;
+                bySeason.set(n, [...(bySeason.get(n) || []), m]);
+            }
+            const seasons = [...bySeason.entries()].sort((a, b) => a[0] - b[0])
+                .map(([n, eps]) => [n, eps.sort((a, b) => (a.subject.file.Episode || 0) - (b.subject.file.Episode || 0))] as [number, BeqMatch[]]);
+            out.push({ kind: 'show', show, seasons, all });
+        }
+        const name = (r: Row) => (r.kind === 'show' ? r.show : r.m.subject.title).toLowerCase().replace(/^the /, '');
+        return out.sort((a, b) => name(a).localeCompare(name(b)));
+    }, [shown]);
+    const searching = search.trim() !== '';
+    const summary = (list: BeqMatch[]) => {
+        const c: Record<string, number> = {};
+        list.forEach(m => { const st = m.status === 'Never' ? 'Overridden' : m.status; c[st] = (c[st] || 0) + 1; });
+        return Object.entries(c);
+    };
+    const episodeLabel = (m: BeqMatch) => {
+        const se = m.subject.file.Season, ep = m.subject.file.Episode;
+        const tag = se && ep ? `S${String(se).padStart(2, '0')}E${String(ep).padStart(2, '0')}` : '';
+        let t = m.subject.title;
+        // "Loki S01E01 · Glorious Purpose" or "Loki: Glorious Purpose" -> "Glorious Purpose"
+        if (m.subject.parent && t.toLowerCase().startsWith(m.subject.parent.toLowerCase())) {
+            t = t.slice(m.subject.parent.length).replace(/^[\s:·-]*(S\d+E\d+)?[\s:·-]*/i, '').trim() || t;
+        }
+        return [tag, t].filter(Boolean).join(' · ');
+    };
 
     const counts = useMemo(() => {
         const c: Record<string, number> = {};
         matches.forEach(m => { const st = m.status === 'Never' ? 'Overridden' : m.status; c[st] = (c[st] || 0) + 1; });
         return c;
     }, [matches]);
+
+    // one title (movie, clip or, indented, an episode) and its details row
+    const titleRows = (m: BeqMatch, episode: boolean) => (
+                                <Fragment key={m.subject.titleKey}>
+                                    <tr className="border-t border-border align-top">
+                                        <td className="p-2">
+                                            <button className={`text-left hover:underline ${episode ? 'pl-14' : ''}`} onClick={() => setOpen(open === m.subject.titleKey ? null : m.subject.titleKey)}>
+                                                {episode ? episodeLabel(m) : `${m.subject.title} ${m.subject.year ? `(${m.subject.year})` : ''}`}
+                                            </button>
+                                            {!episode && m.subject.kind !== 'movie' && m.subject.kindSource && (
+                                                <div className="text-xs text-muted-foreground">{m.subject.kindSource}</div>
+                                            )}
+                                            <div className={`text-xs text-muted-foreground ${episode ? 'pl-14' : ''}`}>
+                                                {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition || 'plain', m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
+                                            </div>
+                                        </td>
+                                        <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>
+                                        <td className="p-2">{m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}</td>
+                                        <td className="p-2 text-muted-foreground">{m.why}</td>
+                                        <td className="p-2 space-y-1">
+                                            <select className="h-8 w-full rounded-md border border-input bg-background px-1 text-sm"
+                                                value={overrideMode(m) === 'pin' ? 'pin' : overrideMode(m)}
+                                                onChange={e => {
+                                                    if (e.target.value === 'pin') setOpen(m.subject.titleKey);
+                                                    else setOverride(m, e.target.value);
+                                                }}>
+                                                <option value="">Automatic</option>
+                                                <option value="pin">Use this BEQ instead…</option>
+                                                <option value="never">Never load a BEQ</option>
+                                            </select>
+                                            {overrideMode(m) === 'pin' && (
+                                                <div className="text-xs">Pinned: {(() => {
+                                                    const e = (m.candidates || []).find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen;
+                                                    return e ? entryLabel(e) : 'a BEQ no longer in the catalogue (the rules decide until you pick another)';
+                                                })()}</div>
+                                            )}
+                                        </td>
+                                    </tr>
+                                    {open === m.subject.titleKey && (
+                                        <tr className="bg-muted/40">
+                                            <td colSpan={5} className="p-3 text-xs space-y-2">
+                                                <div>
+                                                    File: {m.subject.fileName} · {m.subject.track} (from {m.subject.trackSource}, codec by {m.subject.codecSource})
+                                                </div>
+                                                {episode && m.subject.kindSource && <div>{m.subject.kindSource}</div>}
+                                                <div className="font-semibold">Every BEQ for this title (pick one to use it instead):</div>
+                                                <ul className="space-y-1">
+                                                    {(m.candidates || []).map(c => (
+                                                        <li key={c.Entry.id} className="flex items-center gap-2">
+                                                            <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use</Button>
+                                                            <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
+                                                            <span className="text-muted-foreground">
+                                                                {c.Reason}{c.Hold ? ` · held: ${c.Hold.Text}` : ''} · id {c.Entry.id}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                    {(m.candidates || []).length === 0 && <li>No BEQ in the catalogue for this title.</li>}
+                                                </ul>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </Fragment>
+                                );
 
     return (
         <Container className="max-w-6xl">
@@ -172,64 +287,45 @@ export default function BeqMatches() {
                             </tr>
                         </thead>
                         <tbody>
-                            {shown.map(m => (
-                                <Fragment key={m.subject.titleKey}>
-                                    <tr className="border-t border-border align-top">
-                                        <td className="p-2">
-                                            <button className="text-left hover:underline" onClick={() => setOpen(open === m.subject.titleKey ? null : m.subject.titleKey)}>
-                                                {m.subject.title} {m.subject.year ? `(${m.subject.year})` : ''}
+                            {rows.map(r => r.kind === 'title' ? titleRows(r.m, false) : (
+                                <Fragment key={'show:' + r.show}>
+                                    <tr className="border-t border-border align-top bg-muted/20">
+                                        <td className="p-2" colSpan={2}>
+                                            <button className="text-left font-medium hover:underline" onClick={() => toggle(openShows, setOpenShows, r.show)}>
+                                                {openShows.has(r.show) || searching ? '▾' : '▸'} {r.show}
                                             </button>
-                                            {m.subject.kind !== 'movie' && m.subject.kindSource && (
-                                                <div className="text-xs text-muted-foreground">{m.subject.kindSource}</div>
-                                            )}
                                             <div className="text-xs text-muted-foreground">
-                                                {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition || 'plain', m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
+                                                TV · {r.all.length} episode{r.all.length === 1 ? '' : 's'} in {r.seasons.length} season{r.seasons.length === 1 ? '' : 's'}
                                             </div>
                                         </td>
-                                        <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>
-                                        <td className="p-2">{m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}</td>
-                                        <td className="p-2 text-muted-foreground">{m.why}</td>
-                                        <td className="p-2 space-y-1">
-                                            <select className="h-8 w-full rounded-md border border-input bg-background px-1 text-sm"
-                                                value={overrideMode(m) === 'pin' ? 'pin' : overrideMode(m)}
-                                                onChange={e => {
-                                                    if (e.target.value === 'pin') setOpen(m.subject.titleKey);
-                                                    else setOverride(m, e.target.value);
-                                                }}>
-                                                <option value="">Automatic</option>
-                                                <option value="pin">Use this BEQ instead…</option>
-                                                <option value="never">Never load a BEQ</option>
-                                            </select>
-                                            {overrideMode(m) === 'pin' && (
-                                                <div className="text-xs">Pinned: {(() => {
-                                                    const e = (m.candidates || []).find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen;
-                                                    return e ? entryLabel(e) : 'a BEQ no longer in the catalogue (the rules decide until you pick another)';
-                                                })()}</div>
-                                            )}
+                                        <td className="p-2" colSpan={3}>
+                                            <div className="flex flex-wrap gap-1">
+                                                {summary(r.all).map(([st, n]) => <Badge key={st} variant={statusVariant(st as BeqMatch['status'])}>{st} {n}</Badge>)}
+                                            </div>
                                         </td>
                                     </tr>
-                                    {open === m.subject.titleKey && (
-                                        <tr className="bg-muted/40">
-                                            <td colSpan={5} className="p-3 text-xs space-y-2">
-                                                <div>
-                                                    File: {m.subject.fileName} · {m.subject.track} (from {m.subject.trackSource}, codec by {m.subject.codecSource})
-                                                </div>
-                                                <div className="font-semibold">Every BEQ for this title (pick one to use it instead):</div>
-                                                <ul className="space-y-1">
-                                                    {(m.candidates || []).map(c => (
-                                                        <li key={c.Entry.id} className="flex items-center gap-2">
-                                                            <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use</Button>
-                                                            <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
-                                                            <span className="text-muted-foreground">
-                                                                {c.Reason}{c.Hold ? ` · held: ${c.Hold.Text}` : ''} · id {c.Entry.id}
-                                                            </span>
-                                                        </li>
-                                                    ))}
-                                                    {(m.candidates || []).length === 0 && <li>No BEQ in the catalogue for this title.</li>}
-                                                </ul>
-                                            </td>
-                                        </tr>
-                                    )}
+                                    {(openShows.has(r.show) || searching) && r.seasons.map(([n, eps]) => {
+                                        const key = r.show + '|' + n;
+                                        const open = openSeasons.has(key) || searching;
+                                        return (
+                                            <Fragment key={key}>
+                                                <tr className="border-t border-border">
+                                                    <td className="p-2 pl-8" colSpan={2}>
+                                                        <button className="text-left hover:underline" onClick={() => toggle(openSeasons, setOpenSeasons, key)}>
+                                                            {open ? '▾' : '▸'} {n ? `Season ${n}` : 'Season unknown'}
+                                                        </button>
+                                                        <span className="text-xs text-muted-foreground"> · {eps.length} episode{eps.length === 1 ? '' : 's'}</span>
+                                                    </td>
+                                                    <td className="p-2" colSpan={3}>
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {summary(eps).map(([st, c]) => <Badge key={st} variant={statusVariant(st as BeqMatch['status'])}>{st} {c}</Badge>)}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                {open && eps.map(m => titleRows(m, true))}
+                                            </Fragment>
+                                        );
+                                    })}
                                 </Fragment>
                             ))}
                             {shown.length === 0 && (

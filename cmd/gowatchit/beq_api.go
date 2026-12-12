@@ -115,15 +115,18 @@ func beqRecheck(c *gin.Context) {
 }
 
 // recheckQuietly refreshes a title's match after a decision; failures only get logged
+// runRecheck starts the background re-check (a variable so tests can run without background work)
+var runRecheck = func(f func()) { go f() }
+
 func recheckQuietly(titleKey string) {
 	if !strings.HasPrefix(titleKey, "plex:") {
 		return
 	}
-	go func() {
+	runRecheck(func() {
 		if _, err := beqflow.Recheck(context.Background(), strings.TrimPrefix(titleKey, "plex:")); err != nil {
 			logger.GetLogger().Warn("BEQ recheck after a decision failed", "error", err)
 		}
-	}()
+	})
 }
 
 func beqQueue(c *gin.Context) {

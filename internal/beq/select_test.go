@@ -51,7 +51,7 @@ func TestOwenLibraryExamples(t *testing.T) {
 		codec   string // expected to be in the chosen entry's audio types
 		hold    HoldKind
 	}{
-		{"The Italian Job", 2003, File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}, StatusLoads, "mobe1969", "UHD", "DTS-HD MA 5.1", ""},
+		{"The Italian Job", 2003, File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}, StatusLoads, "aron7awol", "", "DTS-HD MA 5.1", ""},
 		{"Jurassic Park", 1993, File{Codec: "DTS:X", Resolution: "uhd", Languages: english()}, StatusLoads, "aron7awol", "", "DTS:X", ""},
 		{"Con Air", 1997, File{Codec: "LPCM 5.1", Resolution: "1080p", Languages: english()}, StatusLoads, "mobe1969", "", "LPCM 5.1", ""},
 		{"Godzilla Minus One", 2023, File{Codec: "Atmos", Resolution: "uhd", Languages: []string{"Japanese"}}, StatusLoads, "t1g8rsfan", "", "Atmos", ""},
@@ -503,5 +503,66 @@ func TestEpisodeRangeLimits(t *testing.T) {
 	}
 	if n := len(parseEpisodes("E01-E05, 7")); n != 6 {
 		t.Fatalf("normal range: %d", n)
+	}
+}
+
+// UHD label no longer beats author order; a big curve gap between the two holds the pair for a pick
+// (real catalogue entries with their real filters)
+func TestResolutionLabelAndCurveSafeguard(t *testing.T) {
+	b, err := os.ReadFile("testdata/curve_pairs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []Entry
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	pick := func(title string) []Entry {
+		out := []Entry{}
+		for _, e := range all {
+			if e.Title == title {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	s := defaultSettings()
+	s.HoldAI = false // remixmark's entries are not AI-made here; keep the test about the rule
+
+	// American Sniper: curves 0.3 dB apart, so author order: aron's blank
+	as := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}
+	r := Select(as, pick("American Sniper"), s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+		t.Fatalf("American Sniper: %s %v %s", r.Status, r.Chosen, r.Why)
+	}
+	if g, ok := curveGap(pick("American Sniper")[0], pick("American Sniper")[1]); !ok || g > 1 {
+		t.Fatalf("American Sniper gap %.1f %v", g, ok)
+	}
+
+	// Fight Club: 16 dB apart, so the pair waits for a pick
+	fc := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}
+	r = Select(fc, pick("Fight Club"), s, nil)
+	if r.Status != StatusHeld || r.Held.Hold.Kind != HoldTie || len(r.Ties) != 2 || !strings.Contains(r.Why, "differ by 16 dB") {
+		t.Fatalf("Fight Club: %s %s %d", r.Status, r.Why, len(r.Ties))
+	}
+	// picking remixmark's loads it; picking aron's loads his
+	for _, want := range []string{"remixmark", "aron7awol"} {
+		var e Entry
+		for _, x := range pick("Fight Club") {
+			if x.Author == want {
+				e = x
+			}
+		}
+		d := &Decisions{ByEntry: map[string]Decision{e.ID: {Digest: e.Digest, Approved: true}}}
+		r = Select(fc, pick("Fight Club"), s, d)
+		if r.Status != StatusLoads || r.Chosen.Author != want {
+			t.Fatalf("picked %s: %s %v", want, r.Status, r.Chosen)
+		}
+	}
+	// a Blu-ray file: the UHD-labelled one ranks below (label against it), no safeguard
+	bd := fc
+	bd.Resolution = "1080p"
+	if r = Select(bd, pick("Fight Club"), s, nil); r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+		t.Fatalf("Blu-ray file: %s %v", r.Status, r.Chosen)
 	}
 }

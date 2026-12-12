@@ -35,7 +35,7 @@ export interface BeqSubject {
     kind: string;
     kindSource?: string;
     parent?: string;
-    file: { Codec: string; Resolution: string; Edition: string; Languages: string[] | null };
+    file: { Codec: string; Resolution: string; Edition: string; Languages: string[] | null; Season?: number; Episode?: number };
     track: string;
     trackSource: string;
     codecSource: string;

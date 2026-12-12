@@ -18,6 +18,10 @@ import (
 
 func beqRouter(t *testing.T) (*gin.Engine, *beqstore.Store) {
 	t.Helper()
+	// no background re-checks: they would outlive the test and use the shared test settings
+	old := runRecheck
+	runRecheck = func(func()) {}
+	t.Cleanup(func() { runRecheck = old })
 	db, err := sql.Open("sqlite3", ":memory:")
 	require.NoError(t, err)
 	db.SetMaxOpenConns(1)

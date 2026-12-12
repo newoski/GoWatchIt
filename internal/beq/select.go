@@ -140,6 +140,8 @@ const (
 	rkSoft
 	rkVersion
 	rkLen
+	// rkResMatch sits after the rungs and is never compared: 1 marks a BEQ labelled for the file's resolution
+	rkResMatch = rkLen
 )
 
 var rungNames = [rkLen]string{
@@ -217,12 +219,59 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 	if best.Hold != nil {
 		return Result{Status: StatusHeld, Held: best, Why: best.Hold.Text, Candidates: cands}
 	}
+	if r, held := curveSafeguard(best, ok, d, cands); held {
+		return r
+	}
 	best.Reason = "chosen"
 	chosen := best.Entry
 	return Result{Status: StatusLoads, Chosen: &chosen, Why: winWhy(best, ok), Candidates: cands}
 }
 
 // tieDecision: the user may already have picked one of the tied BEQs (an approval of a tie hold)
+// curveSafeguard: a blank BEQ won on author order over one labelled for the file's resolution (UHD on a 4K file)
+// that got just as far; if their curves differ by more than curveGapLimit, the UHD disc may have a different mix,
+// so the pair is held as a pick-one in the review queue (once picked, the pick loads)
+func curveSafeguard(best *Candidate, ok []*Candidate, d *Decisions, cands []Candidate) (Result, bool) {
+	if best.Rank[rkResMatch] == 1 {
+		return Result{}, false
+	}
+	var rival *Candidate
+	for _, c := range ok[1:] {
+		if c.Rank[rkResMatch] != 1 || c.Hold != nil || firstDiff(best.Rank, c.Rank) < rkAuthor {
+			continue // only a UHD-labelled BEQ that lost on author order or later, and isn't held itself
+		}
+		rival = c
+		break
+	}
+	if rival == nil {
+		return Result{}, false
+	}
+	gap, measured := curveGap(best.Entry, rival.Entry)
+	if !measured || gap <= curveGapLimit {
+		return Result{}, false
+	}
+	for _, c := range []*Candidate{best, rival} {
+		if x, found := d.decision(&c.Entry); found && x.Approved {
+			if c == rival {
+				return Result{Status: StatusLoads, Chosen: &rival.Entry, Why: "Picked by you", Candidates: cands}, true
+			}
+			return Result{}, false
+		}
+	}
+	best.Hold = &Hold{Kind: HoldTie, Text: fmt.Sprintf("%s (author order) and %s (labelled %s) differ by %.0f dB below 100 Hz; the %s disc may have a different mix: pick one",
+		best.Entry.Author, rival.Entry.Author, strings.TrimSpace(rival.Entry.Edition), gap, resWord(rival.Entry))}
+	best.Reason, rival.Reason = "pick one: curves differ", "pick one: curves differ"
+	return Result{Status: StatusHeld, Held: best, Ties: []Entry{best.Entry, rival.Entry}, Why: best.Hold.Text, Candidates: cands}, true
+}
+
+func resWord(e Entry) string {
+	l := ParseLabel(e.Edition)
+	if l.Soft["1080p"] {
+		return "Blu-ray"
+	}
+	return "UHD"
+}
+
 func tieDecision(best *Candidate, ok []*Candidate, d *Decisions) (*Candidate, bool) {
 	for _, c := range ok {
 		if !equal(c.Rank, best.Rank) {
@@ -381,17 +430,18 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		fit.kind = editionMatch // approved or thread-confirmed: counts as a match for this cut
 	}
 
-	rank = make([]int, rkLen)
+	rank = make([]int, rkLen+1)
 	rank[rkEpisode] = episodeRank
 	rank[rkEditionKind] = fit.kind
 	rank[rkEditionShared] = fit.shared
 	rank[rkEditionExtra] = -fit.extra
-	switch {
-	case resLabel == "" || file.Resolution == "":
-	case resLabel == file.Resolution:
-		rank[rkRes] = 1
-	default:
+	// the resolution label only counts against a BEQ ("Blu-ray" on a 4K file); "UHD" on a 4K file is the same as
+	// blank, so author order decides (the exact-codec check already keeps out BEQs made from a different track)
+	if resLabel != "" && file.Resolution != "" && resLabel != file.Resolution {
 		rank[rkRes] = -1
+	}
+	if resLabel != "" && resLabel == file.Resolution {
+		rank[rkResMatch] = 1 // not a ranking rung (after every rung); marks a BEQ labelled for this file's resolution
 	}
 	rank[rkAuthor] = -authorRank(e.Author, order)
 	rank[rkSpecific] = -len(e.AudioTypes)
@@ -489,7 +539,7 @@ func orUnknown(s string) string {
 }
 
 func greater(a, b []int) bool {
-	for i := range a {
+	for i := 0; i < rkLen && i < len(a) && i < len(b); i++ {
 		if a[i] != b[i] {
 			return a[i] > b[i]
 		}
@@ -498,7 +548,7 @@ func greater(a, b []int) bool {
 }
 
 func equal(a, b []int) bool {
-	for i := range a {
+	for i := 0; i < rkLen && i < len(a) && i < len(b); i++ {
 		if a[i] != b[i] {
 			return false
 		}
@@ -507,7 +557,7 @@ func equal(a, b []int) bool {
 }
 
 func firstDiff(a, b []int) int {
-	for i := range a {
+	for i := 0; i < rkLen && i < len(a) && i < len(b); i++ {
 		if a[i] != b[i] {
 			return i
 		}
