@@ -64,11 +64,11 @@ export default function BeqReview() {
         <Container className="max-w-5xl">
             <PageHeader title="Review queue"
                 description="BEQs that never load on their own: author warnings, AI-made BEQs, BEQs that name no edition for a file that has one, BEQs for an edition when your file names none, and ties. Approve or block once; an updated BEQ comes back for review. Blocking an edition item only blocks it for that file. Changed your mind? Use Undo under All." />
-            <div className="flex gap-2 mb-4">
+            <div className="flex flex-wrap gap-2 mb-4">
                 <Button size="sm" variant={show === 'pending' ? 'default' : 'outline'} onClick={() => setShow('pending')}>Waiting</Button>
                 <Button size="sm" variant={show === '' ? 'default' : 'outline'} onClick={() => setShow('')}>All</Button>
                 <Button size="sm" variant="secondary" onClick={approveRecommended}>Approve all recommended</Button>
-                <span className="text-xs text-muted-foreground self-center">
+                <span className="basis-full md:basis-auto md:flex-1 text-xs text-muted-foreground self-center">
                     "Recommended": warnings that only give information (an MV figure, a bit rate, a filter depth).
                     "UHD only" / "only for the Atmos track" warnings have their own switches in Configuration.
                 </span>

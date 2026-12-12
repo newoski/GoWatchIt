@@ -174,9 +174,12 @@ export default function BeqMatches() {
                                             </div>
                                         </td>
                                         <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>
-                                        <td className="p-2">{m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}</td>
-                                        <td className="p-2 text-muted-foreground">{m.why}</td>
-                                        <td className="p-2 space-y-1">
+                                        <td className="p-2">
+                                            {m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}
+                                            <div className="md:hidden mt-1 text-xs text-muted-foreground">{m.why}</div>
+                                        </td>
+                                        <td className="p-2 text-muted-foreground hidden md:table-cell">{m.why}</td>
+                                        <td className="p-2 space-y-1 min-w-[8.5rem]">
                                             <select className="h-8 w-full rounded-md border border-input bg-background px-1 text-sm"
                                                 value={overrideMode(m) === 'pin' ? 'pin' : overrideMode(m)}
                                                 onChange={e => {
@@ -205,7 +208,7 @@ export default function BeqMatches() {
                                                 <div className="font-semibold">Every BEQ for this title (pick one to use it instead):</div>
                                                 <ul className="space-y-1">
                                                     {(m.candidates || []).map(c => (
-                                                        <li key={c.Entry.id} className="flex items-center gap-2">
+                                                        <li key={c.Entry.id} className="flex flex-wrap items-center gap-2">
                                                             <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use</Button>
                                                             <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
                                                             <span className="text-muted-foreground">
@@ -255,7 +258,7 @@ export default function BeqMatches() {
                         Paste a path as Plex shows it (Get Info → Files) to check it with your current settings.
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-[2] min-w-[240px]"
+                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-[2] min-w-[min(240px,100%)]"
                             placeholder="File path, e.g. /media/Movies/Agatha.All.Along.101.Seekest.Thou.The.Road.mkv" value={testPath} onChange={e => setTestPath(e.target.value)} />
                         <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1 min-w-[160px]"
                             placeholder="Plex title (optional)" value={testTitle} onChange={e => setTestTitle(e.target.value)} />
@@ -275,14 +278,14 @@ export default function BeqMatches() {
             </Card>
 
             <Card>
-                <CardContent className="p-0">
-                    <table className="w-full text-sm">
+                <CardContent className="p-0 overflow-x-auto">
+                    <table className="w-full min-w-[34rem] md:min-w-0 text-sm">
                         <thead className="bg-muted text-left">
                             <tr>
                                 <th className="p-2">Title</th>
                                 <th className="p-2">Status</th>
                                 <th className="p-2">Will load</th>
-                                <th className="p-2">Why</th>
+                                <th className="p-2 hidden md:table-cell">Why</th>
                                 <th className="p-2">Override</th>
                             </tr>
                         </thead>

@@ -35,9 +35,9 @@ const navItems = [
   }
 ] as const;
 
-export function Sidebar() {
+export function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   return (
-    <div className="flex h-screen w-64 flex-col fixed border-r border-border bg-background">
+    <div className={cn("h-screen w-64 flex-col fixed left-0 top-0 z-50 border-r border-border bg-background", className)}>
       <div className="p-4">
         <div className="flex items-center gap-2 mb-6">
           <Layout className="h-6 w-6 text-primary" />
@@ -52,9 +52,10 @@ export function Sidebar() {
               key={item.href}
               to={item.href}
               end={item.href === "/"}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center w-full rounded-lg px-3 py-2 transition-colors",
+                  "flex items-center w-full rounded-lg px-3 py-2.5 md:py-2 transition-colors",
                   isActive
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
