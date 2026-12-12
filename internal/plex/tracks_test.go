@@ -83,6 +83,18 @@ func TestEpisodeAndClipNames(t *testing.T) {
 		{"Movie.Name.2019.1080p.mkv", "", 0, 0, false},
 		{"U-571 (2000) Remux 2160p HDR DTS-HD MA 5.1.mkv", "", 0, 0, false},
 		{"Hawkeye.(2021).103.Echoes.BluRay.2160p.Remux.mkv", "Hawkeye", 1, 3, true},
+		{"Hawkeye (2021) - S01E03 - Echoes.mkv", "Hawkeye", 1, 3, true},
+		{"Moon.Knight.S01E05.Asylum.2160p.mkv", "Moon Knight", 1, 5, true},
+		{"Loki S02 E04 Heart of the TVA.mkv", "Loki", 2, 4, true},
+		{"loki.s01.e06.mkv", "loki", 1, 6, true},
+		{"Echo - S01E01E02 - Chafa.mkv", "Echo", 1, 1, true},
+		{"What If - 2x09 - What If... Peter Quill.mkv", "What If", 2, 9, true},
+		{"Ms Marvel Season 1 Episode 2.mkv", "Ms Marvel", 1, 2, true},
+		{"/tv/Secret Invasion/Season 01/S01E04 - Beloved.mkv", "Secret Invasion", 1, 4, true},
+		{"/tv/Ironheart/1x03.mkv", "Ironheart", 1, 3, true},
+		{"Avatar (2009) 1920x1080 x264.mkv", "", 0, 0, false},
+		{"Se7en (1995) Remux 2160p.mkv", "", 0, 0, false},
+		{"Blade Runner 2049 (2017) Remux 2160p HDR.mkv", "", 0, 0, false},
 	}
 	for _, c := range cases {
 		s, se, ep, ok := EpisodeFromFileName(c.file)

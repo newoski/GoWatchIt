@@ -162,11 +162,15 @@ func nowPlaying(ctx context.Context, kc *kodi.Client, timeout time.Duration) (ko
 // retryWait between Kodi checks while its player starts (a variable so tests can shorten it)
 var retryWait = time.Second
 
-// classify works out whether the item is a movie, a TV episode or a post-credits clip
+// classify works out whether the item is a movie, a TV episode or a post-credits clip.
+//
+// A Plex TV library item is an episode (Plex knows the show, season and episode). Otherwise the "Media folders"
+// setting decides: a movies folder holds movies, a tv folder episodes, and a mixed folder (or one not listed)
+// is decided per file: an episode-like file name ("Show.Name.101.Title", "Show - S01E02") is an episode, else
+// a post-credits title is a clip, else a movie. Clip titles count in movies folders too.
 func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log *slog.Logger) {
 	v := &mc.Video
 	path := v.Media.Part.File
-	// an episode in a Plex TV library: Plex knows the show, season and episode
 	if strings.EqualFold(v.Type, "episode") {
 		se, _ := strconv.Atoi(v.ParentIndex)
 		ep, _ := strconv.Atoi(v.Index)
@@ -175,35 +179,49 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 		s.KindFrom = "TV episode: from a Plex TV library"
 		return
 	}
-	// an episode file kept in a movie library
+	folderType, where := plex.FolderBoth, "not in a listed media folder, so decided by its name"
+	folders, err := plex.ParseFolders(cfg.MediaFolders)
+	if err != nil {
+		log.Error("Media folders setting is not valid, deciding by file name", slog.Any("error", err))
+	} else if f, ok := plex.MatchFolder(path, folders); ok {
+		folderType = f.Type
+		where = fmt.Sprintf("in %s (a %s folder)", f.Path, f.Type)
+	}
 	pats, err := plex.Patterns(cfg.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns)
 	if err != nil {
 		log.Error("Episode file pattern setting is not valid, using the built-in one", slog.Any("error", err))
 		pats, _ = plex.Patterns("", plex.DefaultEpisodeFilePatterns)
-	}
-	if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
-		s.Kind, s.Parent = KindEpisode, show
-		s.File.Season, s.File.Episode = season, ep
-		s.KindFrom = "TV episode: its file name looks like an episode (episode file name patterns)"
-		return
-	}
-	if strings.TrimSpace(cfg.TVPaths) != "" && plex.PathMatches(path, cfg.TVPaths) {
-		// in a TV folder but no season/episode in the name: the show's BEQs for any episode
-		s.Kind, s.Parent = KindEpisode, firstNonEmpty(plex.ShowFromTVPath(path, cfg.TVPaths), plex.CleanShowName(v.Title))
-		s.KindFrom = "TV episode: it's in one of your TV folders; the show is the folder name below it, with no season/episode in the file name, any of the show's BEQs can match (if several tie, you pick one in the review queue)"
-		return
 	}
 	clipPats, err := plex.Patterns(cfg.ClipTitlePatterns, plex.DefaultClipTitlePatterns)
 	if err != nil {
 		log.Error("Post-credits clip pattern setting is not valid, using the built-in one", slog.Any("error", err))
 		clipPats, _ = plex.Patterns("", plex.DefaultClipTitlePatterns)
 	}
+	switch folderType {
+	case plex.FolderTV:
+		s.Kind = KindEpisode
+		if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
+			s.Parent, s.File.Season, s.File.Episode = show, season, ep
+			s.KindFrom = "TV episode: " + where + "; show, season and episode from the file name"
+			return
+		}
+		s.Parent = firstNonEmpty(plex.ShowFromFolder(path), plex.CleanShowName(v.Title))
+		s.KindFrom = "TV episode: " + where + "; show from its folder, no season/episode in the file name, so any of the show's BEQs can match"
+		return
+	case plex.FolderBoth:
+		if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
+			s.Kind, s.Parent = KindEpisode, show
+			s.File.Season, s.File.Episode = season, ep
+			s.KindFrom = "TV episode: " + where + "; the file name looks like an episode"
+			return
+		}
+	}
 	if parent := plex.ParentOfClipWith(v.Title, clipPats); parent != "" {
 		s.Kind, s.Parent = KindClip, parent
-		s.KindFrom = "Post-credits clip: its title looks like one (clip title patterns); uses " + parent + "'s BEQ"
+		s.KindFrom = "Post-credits clip: " + where + "; the title looks like one, so it uses " + parent + "'s BEQ"
 		return
 	}
-	s.KindFrom = "Movie"
+	s.KindFrom = "Movie: " + where
 }
 
 // Classification is what the "check a file" box on the Current matches page shows
@@ -227,6 +245,9 @@ func Classify(path, title string, cfg models.EZBEQConfig) Classification {
 	mc.Video.Media.Part.File = path
 	s := Subject{Kind: KindMovie, Title: title}
 	c := Classification{}
+	if _, err := plex.ParseFolders(cfg.MediaFolders); err != nil {
+		c.Warnings = append(c.Warnings, "Your media folders setting has an error, so every file is decided by its name: "+err.Error())
+	}
 	if _, err := plex.Patterns(cfg.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns); err != nil {
 		c.Warnings = append(c.Warnings, "Your episode file name patterns have an error, so the built-in ones are used: "+err.Error())
 	}
@@ -553,14 +574,11 @@ var (
 	applyMu sync.Mutex
 )
 
-// skipped: titles that never get a BEQ by setting (TV off, a skipped folder)
+// skipped: titles that never get a BEQ by setting (TV off)
 func skipped(s Subject, mc *models.MediaContainer, cfg models.EZBEQConfig) (bool, string) {
-	// the TV switch covers Plex TV libraries, as before; episode files kept in a movie library follow the movies
+	// the TV switch covers Plex TV libraries, as before; episodes kept with the movies follow the movies
 	if strings.EqualFold(mc.Video.Type, "episode") && !cfg.EnableTVBEQ {
 		return true, "TV BEQ is off in the settings"
-	}
-	if strings.TrimSpace(cfg.SkipPaths) != "" && plex.PathMatches(mc.Video.Media.Part.File, cfg.SkipPaths) {
-		return true, "its folder is in the skip list"
 	}
 	return false, ""
 }

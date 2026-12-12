@@ -220,6 +220,9 @@ func validateEZBEQConfig(ez *models.EZBEQConfig) error {
 			}
 		}
 	}
+	if _, err := plex.ParseFolders(ez.MediaFolders); err != nil {
+		return fmt.Errorf("media folders: %w", err)
+	}
 	if _, err := plex.Patterns(ez.ClipTitlePatterns, plex.DefaultClipTitlePatterns); err != nil {
 		return fmt.Errorf("post-credits clip patterns: %w", err)
 	}

@@ -77,8 +77,25 @@ func TestPatternsAndPaths(t *testing.T) {
 	if err != nil || len(p) != 2 {
 		t.Fatalf("%v %d", err, len(p))
 	}
-	if !PathMatches(`\\TOWER\Media\Concerts\x.mkv`, "/media/concerts/") || PathMatches("/media/movies/x.mkv", " , ") {
-		t.Fatal("path match")
+	folders, err := ParseFolders(" /movies/Marvel Cinematic Universe Collection (The Multiverse Saga) = both ;\n/movies = movies; /tv/ = TV")
+	if err != nil || len(folders) != 3 || folders[2].Type != FolderTV {
+		t.Fatalf("parse: %v %+v", err, folders)
+	}
+	for path, want := range map[string]string{
+		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Loki/Loki.101.Glorious.Purpose.mkv": FolderBoth,
+		`\\TOWER\movies\Heat (1995)\Heat (1995).mkv`: FolderMovies,
+		"/tv/Hawkeye/Season 01/Hawkeye - S01E01.mkv": FolderTV,
+		"/tv docs/x.mkv": "",
+	} {
+		f, ok := MatchFolder(path, folders)
+		if (want == "" && ok) || (want != "" && f.Type != want) {
+			t.Errorf("%s: %+v %v", path, f, ok)
+		}
+	}
+	for _, bad := range []string{"/movies", "/movies = films", " = tv"} {
+		if _, err := ParseFolders(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 	if s, se, ep, ok := EpisodeFromFileName("Room.237.2012.1080p.mkv"); ok {
 		t.Logf("known limitation: %s %d %d (dotted movie names with a 3-digit number)", s, se, ep)

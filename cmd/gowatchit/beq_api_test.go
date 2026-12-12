@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -120,4 +121,12 @@ func TestApproveCutForPlainAndClassify(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"show":"Agatha All Along"`)
 	w = call(t, r, http.MethodGet, "/api/beq/classify?title="+url.QueryEscape("Iron Man Post Credits Scene"), "")
 	require.Contains(t, w.Body.String(), `"film":"Iron Man"`)
+}
+
+func TestValidateEZBEQConfig(t *testing.T) {
+	require.NoError(t, validateEZBEQConfig(&models.EZBEQConfig{MediaFolders: "/movies = movies; /tv = tv"}))
+	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{MediaFolders: "/movies = skip"}))
+	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{EpisodeFilePatterns: "("}))
+	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{EpisodeFilePatterns: `^(?P<show>.+)\.(\d)`}))
+	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{KodiPort: "80a"}))
 }

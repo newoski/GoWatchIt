@@ -178,33 +178,25 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
-                key: 'episodefilepatterns',
-                label: 'TV in Movie Libraries: Episode File Names',
-                description: 'Files in a movie library whose name looks like an episode are treated as TV episodes, anywhere in the library. Built in: Show.Name.101.Title.mkv (season 1, episode 01, the Disney+/WEB-DL style) and Show Name - S01E02 - Title.mkv. Leave blank to use those. Advanced: your own regular expressions with (?P<show>…) (?P<season>…) (?P<episode>…) groups, several separated by ||; they replace the built-in ones. Test with “Check a file” on the Current matches page.',
+                key: 'mediafolders',
+                label: 'Media Folders: What Each Holds',
+                description: 'Optional. Tells GoWatchIt whether a folder holds movies, TV episodes, or both, as path = movies, tv or both, separated by semicolons. Use paths as Plex shows them (Get Info → Files); the most specific folder wins. Plex TV libraries are always TV. Any folder not listed is treated as both: each file is a TV episode if its name has a season and episode in it (Show.Name.101, S01E02, 1x02, Season 1 Episode 2), otherwise a movie. Mark a folder tv if its episode files have no season/episode in the name (the show is then the folder name), or movies if a movie name could look like an episode (Room.237.2012). Check a path with “Check a file” on the Current matches page.',
                 type: 'text',
+                placeholder: '/movies = movies; /movies/Marvel Collection = both; /tv = tv',
                 section: 'ezbeq'
             },
             {
-                key: 'tvpaths',
-                label: 'TV in Movie Libraries: TV Folders',
-                description: 'Only needed if you keep TV episodes inside a movie library (Plex TV libraries are handled automatically). List the folders that hold them, comma separated, as Plex shows the path (Get Info → Files); part of the path is enough. Each sub-folder is taken as the show name: /media/Movies/Series/Loki (2021)/… → show "Loki". Season and episode come from the file name when it has them. Test a path with “Check a file” on the Current matches page.',
+                key: 'episodefilepatterns',
+                label: 'Episode File Names (Advanced)',
+                description: 'Leave blank. Built in: Show.Name.101.Title (season 1, episode 01), Show - S01E02 (also S01.E02, S01 E02, s01e02, S01E02E03), Show - 1x02, Show Season 1 Episode 2, and S01E02 / 1x02 with no show (the show is then the folder name). To use your own instead: regular expressions with (?P<show>…) (?P<season>…) (?P<episode>…) groups, several separated by ||.',
                 type: 'text',
-                placeholder: '/media/Movies/Series',
                 section: 'ezbeq'
             },
             {
                 key: 'cliptitlepatterns',
-                label: 'TV in Movie Libraries: Post-Credits Clip Titles',
+                label: 'Post-Credits Clip Titles (Advanced)',
                 description: 'Plex titles that look like a post-credits clip ("Iron Man Post Credits Scene #2", "Shang-Chi Mid-Credits Scene") load the film\'s BEQ. Leave blank for the built-in rule. Advanced: your own regular expressions, separated by ||; the film is the title with the match removed.',
                 type: 'text',
-                section: 'ezbeq'
-            },
-            {
-                key: 'skippaths',
-                label: 'Never-BEQ Folders',
-                description: 'Files under these folders never get a BEQ (concerts, sports, home videos), comma separated (part of the path is enough). Paths as Plex sees them.',
-                type: 'text',
-                placeholder: '/media/Concerts, /media/Sports',
                 section: 'ezbeq'
             },
             {

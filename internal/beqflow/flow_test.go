@@ -470,9 +470,12 @@ func TestClassify(t *testing.T) {
 		{"movie", mk("movie", "Blade Runner 2049", "", "", "", "/m/Blade.Runner.2049.2017.2160p.mkv"), models.EZBEQConfig{}, KindMovie, "", 0, 0},
 		{"movie with spaces", mk("movie", "U-571", "", "", "", "/m/U-571 (2000) Remux 2160p.mkv"), models.EZBEQConfig{}, KindMovie, "", 0, 0},
 		{"clip", mk("movie", "Thor Ragnorak Post Credits Scene #2", "", "", "", "/m/Thor Ragnorak Post-Credits Scene #2 (2017).mkv"), models.EZBEQConfig{}, KindClip, "Thor Ragnorak", 0, 0},
-		{"tv folder setting", mk("movie", "Some Special", "", "", "", "/media/Movies/Series/Some Special.mkv"), models.EZBEQConfig{TVPaths: "/media/movies/series"}, KindEpisode, "Some Special", 0, 0},
-		{"tv folder, show folder", mk("movie", "Glorious Purpose", "", "", "", `\\TOWER\Media\Movies\Series\Loki (2021)\Loki ep1.mkv`), models.EZBEQConfig{TVPaths: "/media/movies/series/"}, KindEpisode, "Loki", 0, 0},
-		{"tv folder, SxxEyy in name", mk("movie", "Glorious Purpose", "", "", "", "/media/Movies/Series/Loki/Loki - S01E01 - Glorious Purpose.mkv"), models.EZBEQConfig{TVPaths: "/media/movies/series"}, KindEpisode, "Loki", 1, 1},
+		{"tv folder, no numbers in the name", mk("movie", "Glorious Purpose", "", "", "", `\\TOWER\Media\TV\Loki (2021)\Season 01\Loki - Glorious Purpose.mkv`), models.EZBEQConfig{MediaFolders: "/media/tv = tv"}, KindEpisode, "Loki", 0, 0},
+		{"tv folder, S01E01", mk("movie", "Glorious Purpose", "", "", "", "/media/TV/Loki/Loki - S01E01 - Glorious Purpose.mkv"), models.EZBEQConfig{MediaFolders: "/media/tv = tv"}, KindEpisode, "Loki", 1, 1},
+		{"movies folder: no episode guessing", mk("movie", "Room 237", "", "", "", "/media/Movies/Room.237.2012.mkv"), models.EZBEQConfig{MediaFolders: "/media/movies = movies"}, KindMovie, "", 0, 0},
+		{"movies folder: clips still found", mk("movie", "Iron Man Post Credits Scene", "", "", "", "/media/Movies/Iron Man Post Credits Scene (2008).mkv"), models.EZBEQConfig{MediaFolders: "/media/movies = movies"}, KindClip, "Iron Man", 0, 0},
+		{"both folder (Owen's MCU folder)", mk("movie", "The Goldfish Problem", "", "", "", "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Moon Knight/Moon.Knight.101.The.Goldfish.Problem.mkv"), models.EZBEQConfig{MediaFolders: "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga) = both; /movies = movies"}, KindEpisode, "Moon Knight", 1, 1},
+		{"both folder, a movie", mk("movie", "Iron Man", "", "", "", "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Iron Man (2008)/Iron Man (2008).mkv"), models.EZBEQConfig{MediaFolders: "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga) = both"}, KindMovie, "", 0, 0},
 		{"custom episode pattern", mk("movie", "x", "", "", "", "/m/Show_Name_s3e7.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(?i)^(?P<show>.+?)_s(?P<season>\d+)e(?P<episode>\d+)`}, KindEpisode, "Show Name", 3, 7},
 		{"custom clip pattern", mk("movie", "Iron Man - Stinger", "", "", "", "/m/a.mkv"), models.EZBEQConfig{ClipTitlePatterns: `\s*-\s*Stinger$`}, KindClip, "Iron Man", 0, 0},
 		{"bad pattern falls back", mk("movie", "x", "", "", "", "/m/Agatha.All.Along.102.X.mkv"), models.EZBEQConfig{EpisodeFilePatterns: `(`}, KindEpisode, "Agatha All Along", 1, 2},
@@ -488,13 +491,6 @@ func TestClassify(t *testing.T) {
 
 func TestSkipped(t *testing.T) {
 	mc := &models.MediaContainer{}
-	mc.Video.Media.Part.File = `\\TOWER\media\Concerts\Dispatch Live (2011).mkv`
-	if skip, _ := skipped(Subject{Kind: KindMovie}, mc, models.EZBEQConfig{SkipPaths: " /media/concerts , /media/sports"}); !skip {
-		t.Fatal("skip path not honoured")
-	}
-	if skip, _ := skipped(Subject{Kind: KindMovie}, mc, models.EZBEQConfig{SkipPaths: "/media/sports"}); skip {
-		t.Fatal("skipped by the wrong path")
-	}
 	mc.Video.Type = "episode"
 	if skip, _ := skipped(Subject{Kind: KindEpisode}, mc, models.EZBEQConfig{EnableTVBEQ: false}); !skip {
 		t.Fatal("TV off not honoured")

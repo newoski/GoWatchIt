@@ -67,10 +67,9 @@ type EZBEQConfig struct {
 	// libraries / all TV libraries; "none" skips that kind)
 	ScanMovieLibraries string `json:"scanmovielibraries" db:"scan_movie_libraries" default:"''"`
 	ScanTVLibraries    string `json:"scantvlibraries" db:"scan_tv_libraries" default:"''"`
-	// file or folder paths that never get a BEQ (comma separated; a file whose path starts with or contains one)
-	SkipPaths string `json:"skippaths" db:"skip_paths" default:"''"`
-	// file paths whose files are TV episodes even in a movie library (comma separated)
-	TVPaths string `json:"tvpaths" db:"tv_paths" default:"''"`
+	// Media folders: what the folders hold, "path = movies | tv | both", separated by ";" or new lines.
+	// Folders not listed: Plex TV libraries hold episodes; anything else is decided per file (as "both").
+	MediaFolders string `json:"mediafolders" db:"media_folders" default:"''"`
 	// regular expressions, several separated by " || ": episode files kept in a movie library (named groups
 	// show, season, episode) and post-credits clip titles (the film is what's left after removing the match)
 	EpisodeFilePatterns string `json:"episodefilepatterns" db:"episode_file_patterns" default:"''"`

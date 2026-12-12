@@ -140,9 +140,19 @@ func (c *PlexClient) MovieLibraryItems(ctx context.Context) ([]LibraryItem, erro
 	return c.LibraryItems(ctx, "movie", "")
 }
 
-// DefaultEpisodeFilePatterns: episode files kept as movies. "Agatha.All.Along.101.Seekest.Thou.the.Road...mkv"
-// (show, then season and two-digit episode in one number) and "Show Name - S01E02 - Title.mkv"
-const DefaultEpisodeFilePatterns = `^(?P<show>[^ ]+?)\.(?P<season>\d{1,2})(?P<episode>\d{2})\. || (?i)^(?P<show>.+?)[ ._-]+S(?P<season>\d{1,2})E(?P<episode>\d{1,3})\b`
+// DefaultEpisodeFilePatterns: TV episode file names, tried in order (case doesn't matter except where shown):
+//
+//	Show.Name.101.Title.mkv            season 1, episode 01 in one number (Disney+/WEB-DL style)
+//	Show Name - S01E02 - Title.mkv     also S01.E02, S01 E02, s01e02, S01E02E03 / S01E02-E03 (first episode)
+//	Show Name - 1x02 - Title.mkv
+//	Show Name Season 1 Episode 2.mkv
+//	S01E02 - Title.mkv / 1x02.mkv      no show in the name: the show is the folder name
+const DefaultEpisodeFilePatterns = `^(?P<show>[^ ]+?)\.(?P<season>\d{1,2})(?P<episode>\d{2})\.` +
+	` || (?i)^(?P<show>.+?)[ ._-]+S(?P<season>\d{1,3})[ ._-]?E(?P<episode>\d{1,3})(?:\D|$)` +
+	` || (?i)^(?P<show>.+?)[ ._-]+(?P<season>\d{1,2})x(?P<episode>\d{2,3})(?:\D|$)` +
+	` || (?i)^(?P<show>.+?)[ ._-]+Season[ ._-]?(?P<season>\d{1,3})[ ._-]*Episode[ ._-]?(?P<episode>\d{1,3})(?:\D|$)` +
+	` || (?i)^S(?P<season>\d{1,3})[ ._-]?E(?P<episode>\d{1,3})(?:\D|$)` +
+	` || (?i)^(?P<season>\d{1,2})x(?P<episode>\d{2,3})(?:\D|$)`
 
 // DefaultClipTitlePatterns: post-credits clips kept as movies ("Iron Man Post Credits Scene #2")
 const DefaultClipTitlePatterns = `(?i)\s*[-:(]?\s*(post|mid|end)[- ]?credits?( scenes?)?(\s*#\d+(\s*-\s*\d+)?)?\)?\s*$`
@@ -220,8 +230,14 @@ func EpisodeFromFileNameWith(path string, pats []*regexp.Regexp) (show string, s
 		season, _ = strconv.Atoi(sn)
 		episode, _ = strconv.Atoi(en)
 		show = CleanShowName(get("show"))
-		if season == 0 || episode == 0 || show == "" {
+		if season == 0 || episode == 0 {
 			continue
+		}
+		if show == "" {
+			// "S01E02 - Title.mkv": the show is the folder the file is in
+			if show = ShowFromFolder(path); show == "" {
+				continue
+			}
 		}
 		return show, season, episode, true
 	}
@@ -246,43 +262,81 @@ func ParentOfClipWith(title string, pats []*regexp.Regexp) string {
 	return ""
 }
 
-// PathMatches reports whether a file path starts with or contains one of the comma separated paths (case and
-// slash direction ignored)
-func PathMatches(path, list string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), `\`, "/")) }
-	p := norm(path)
-	for _, x := range strings.Split(list, ",") {
-		if x = norm(x); x != "" && strings.Contains(p, x) {
-			return true
-		}
-	}
-	return false
+// Folder types for the "Media folders" setting
+const (
+	FolderMovies = "movies" // every file is a movie (post-credits clips still found by title)
+	FolderTV     = "tv"     // every file is a TV episode
+	FolderBoth   = "both"   // movies and episodes together: decided per file by its name
+)
+
+// Folder is one entry of the "Media folders" setting
+type Folder struct {
+	Path string `json:"path"`
+	Type string `json:"type"`
 }
 
-// ShowFromTVPath names the show for a file in one of the TV folders (comma separated): the first folder below
-// the TV folder ("/Movies/Series/Loki (2021)/Loki ep 1.mkv" -> "Loki"), else the file name without its
-// extension. "" when the path isn't in a TV folder.
-func ShowFromTVPath(path, list string) string {
-	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), `\`, "/")) }
-	p := strings.ReplaceAll(path, `\`, "/")
-	lp := strings.ToLower(p)
-	for _, x := range strings.Split(list, ",") {
-		x = strings.TrimRight(norm(x), "/")
-		if x == "" {
+var folderTypes = map[string]string{
+	"movies": FolderMovies, "movie": FolderMovies,
+	"tv": FolderTV, "shows": FolderTV,
+	"both": FolderBoth, "mixed": FolderBoth,
+}
+
+// ParseFolders reads the "Media folders" setting: entries "path = type", separated by ";" or new lines
+func ParseFolders(text string) ([]Folder, error) {
+	out := []Folder{}
+	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == ';' || r == '\n' }) {
+		line = strings.TrimSpace(line)
+		if line == "" {
 			continue
 		}
-		i := strings.Index(lp, x)
+		i := strings.LastIndex(line, "=")
 		if i < 0 {
+			return nil, fmt.Errorf("%q: write it as path = movies, tv or both", line)
+		}
+		path := normFolder(line[:i])
+		typ, ok := folderTypes[strings.ToLower(strings.TrimSpace(line[i+1:]))]
+		if !ok {
+			return nil, fmt.Errorf("%q: the type must be movies, tv or both", line)
+		}
+		if path == "" {
+			return nil, fmt.Errorf("%q: the folder is empty", line)
+		}
+		out = append(out, Folder{Path: path, Type: typ})
+	}
+	return out, nil
+}
+
+func normFolder(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), `\`, "/")
+	return strings.TrimRight(s, "/")
+}
+
+// MatchFolder finds the folder entry a file is in: the folder must appear in the path as whole folder names
+// (so "/media/TV" doesn't match "/media/TV Docs"), and the longest (most specific) entry wins.
+func MatchFolder(path string, folders []Folder) (Folder, bool) {
+	p := "/" + strings.Trim(strings.ToLower(normFolder(path)), "/") + "/"
+	best, found := Folder{}, false
+	for _, f := range folders {
+		x := "/" + strings.Trim(strings.ToLower(f.Path), "/") + "/"
+		if strings.Contains(p, x) && (!found || len(f.Path) > len(best.Path)) {
+			best, found = f, true
+		}
+	}
+	return best, found
+}
+
+// ShowFromFolder names the show for an episode file with no show in its name: the folder the file is in,
+// skipping "Season 1" / "Specials" folders, without a "(2021)" year
+func ShowFromFolder(path string) string {
+	parts := strings.Split(normFolder(path), "/")
+	for i := len(parts) - 2; i >= 0; i-- {
+		d := strings.TrimSpace(parts[i])
+		if d == "" || seasonDir.MatchString(d) {
 			continue
 		}
-		rest := strings.TrimLeft(p[i+len(x):], "/")
-		if j := strings.Index(rest, "/"); j > 0 {
-			return CleanShowName(strings.ReplaceAll(rest[:j], ".", " "))
-		}
-		if k := strings.LastIndex(rest, "."); k > 0 {
-			rest = rest[:k]
-		}
-		return CleanShowName(rest)
+		return CleanShowName(d)
 	}
 	return ""
 }
+
+var seasonDir = regexp.MustCompile(`(?i)^(season\s*\d+|s\d+|specials)$`)

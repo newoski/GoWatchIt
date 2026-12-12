@@ -133,11 +133,11 @@ export default function BeqMatches() {
                 <CardContent className="p-4 space-y-2">
                     <div className="text-sm font-medium">Check a file: movie, TV episode or post-credits clip?</div>
                     <div className="text-xs text-muted-foreground">
-                        Files in a Plex TV library are always episodes. Files in a movie library are movies unless the file name
-                        looks like an episode (e.g. <code>Show.Name.101.Title.mkv</code> or <code>Show Name - S01E02 - Title.mkv</code>),
-                        the file is in one of your "TV folders inside movie libraries", or the Plex title looks like a post-credits clip
-                        (e.g. "Iron Man Post Credits Scene"). Episodes use the show's TV BEQs; clips use the film's BEQ.
-                        Paste a path as Plex shows it (Get Info → Files) to see which applies with your current settings.
+                        Files in a Plex TV library are always TV episodes. Anywhere else, the Media Folders setting decides (movies, tv or both);
+                        a folder not listed counts as both: a file is a TV episode if its name has a season and episode in it
+                        (e.g. <code>Show.Name.101.Title.mkv</code>, <code>Show - S01E02.mkv</code>, <code>Show - 1x02.mkv</code>), otherwise a movie.
+                        A Plex title like "Iron Man Post Credits Scene" is a post-credits clip and uses the film's BEQ.
+                        Paste a path as Plex shows it (Get Info → Files) to check it with your current settings.
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-[2] min-w-[240px]"
