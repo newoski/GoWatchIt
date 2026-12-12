@@ -457,7 +457,8 @@ func parseEpisodes(s string) map[int]bool {
 		if a, b, found := strings.Cut(p, "-"); found {
 			x, err1 := strconv.Atoi(strings.TrimSpace(a))
 			y, err2 := strconv.Atoi(strings.TrimSpace(b))
-			if err1 == nil && err2 == nil {
+			// a nonsense range ("1-999999999", "9-2") is ignored rather than listed
+			if err1 == nil && err2 == nil && x >= 0 && y >= x && y-x <= maxEpisodeRange {
 				for i := x; i <= y; i++ {
 					out[i] = true
 				}
@@ -470,6 +471,9 @@ func parseEpisodes(s string) map[int]bool {
 	}
 	return out
 }
+
+// maxEpisodeRange: the longest episode range taken from the catalogue (long-running shows have a few hundred)
+const maxEpisodeRange = 1000
 
 func orUnknown(s string) string {
 	if strings.TrimSpace(s) == "" {

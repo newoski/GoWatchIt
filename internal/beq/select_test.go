@@ -493,3 +493,15 @@ func TestOtherRestrictionWords(t *testing.T) {
 		}
 	}
 }
+
+func TestEpisodeRangeLimits(t *testing.T) {
+	if n := len(parseEpisodes("1-999999999")); n != 0 {
+		t.Fatalf("huge range listed %d episodes", n)
+	}
+	if n := len(parseEpisodes("9-2")); n != 0 {
+		t.Fatalf("backwards range listed %d", n)
+	}
+	if n := len(parseEpisodes("E01-E05, 7")); n != 6 {
+		t.Fatalf("normal range: %d", n)
+	}
+}
