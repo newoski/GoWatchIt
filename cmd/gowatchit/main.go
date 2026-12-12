@@ -141,8 +141,8 @@ func main() {
 		// init event channel
 		log.Info("Creating workers...")
 		// all webhook events are sent to this channel
-		// set to one so new events block old ones and will be discarded
-		eventChan := make(chan models.Event, 1)
+		// handled one at a time, in order (see enqueueEvent)
+		eventChan := make(chan models.Event, eventQueueSize)
 		// register routes
 		RegisterRoutes(router, eventChan)
 		err = router.SetTrustedProxies(nil)
