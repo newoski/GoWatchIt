@@ -1,0 +1,198 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Container } from '../components/layout/Container';
+import { PageHeader } from '../components/layout/PageHeader';
+import { Card, CardContent } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
+import { useToast } from '../components/providers/toast';
+import { beqApi, entryLabel, type BeqMatch, type ScanStatus } from '../types/beq';
+
+const FILTERS = ['All', 'Loads', 'Held', 'No match', 'Overridden'] as const;
+type Filter = (typeof FILTERS)[number];
+
+function statusVariant(s: string): 'default' | 'secondary' | 'destructive' | 'outline' {
+    switch (s) {
+        case 'Loads': return 'default';
+        case 'Held': return 'destructive';
+        case 'Overridden': return 'secondary';
+        default: return 'outline';
+    }
+}
+
+function overrideMode(m: BeqMatch): string {
+    return m.override?.Mode || '';
+}
+
+export default function BeqMatches() {
+    const { addToast } = useToast();
+    const [matches, setMatches] = useState<BeqMatch[]>([]);
+    const [scan, setScan] = useState<ScanStatus | null>(null);
+    const [filter, setFilter] = useState<Filter>('All');
+    const [search, setSearch] = useState('');
+    const [open, setOpen] = useState<string | null>(null);
+
+    const load = async () => {
+        try {
+            setMatches(await beqApi<BeqMatch[]>('/matches'));
+            setScan(await beqApi<ScanStatus>('/scan'));
+        } catch (e) {
+            addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
+        }
+    };
+
+    useEffect(() => { load(); }, []);
+
+    // poll while a scan runs
+    useEffect(() => {
+        if (!scan?.running) return;
+        const id = setInterval(load, 3000);
+        return () => clearInterval(id);
+    }, [scan?.running]);
+
+    const startScan = async () => {
+        try {
+            setScan(await beqApi<ScanStatus>('/scan', { method: 'POST' }));
+        } catch (e) {
+            addToast({ title: 'Scan', description: (e as Error).message, variant: 'destructive' });
+        }
+    };
+
+    const setOverride = async (m: BeqMatch, mode: string, entryId = '') => {
+        const entry = m.candidates.find(c => c.Entry.id === entryId)?.Entry;
+        if (mode === 'pin' && !entry) return;
+        if (mode === 'pin' && entry && m.subject.file.Codec && !(entry.audioTypes || []).includes(m.subject.file.Codec)) {
+            if (!window.confirm(`This BEQ was made for ${entry.audioTypes.join('/')}; your track is ${m.subject.file.Codec}. Use it anyway?`)) return;
+        }
+        try {
+            await beqApi('/override', {
+                method: 'POST',
+                body: JSON.stringify({
+                    titleKey: m.subject.titleKey, mode, entryId: entry?.id || '', digest: entry?.digest || '',
+                    title: m.subject.title, label: entry ? entryLabel(entry) : '',
+                }),
+            });
+            addToast({ title: 'Saved', description: `${m.subject.title}: ${mode === 'pin' ? 'pinned' : mode === 'never' ? 'never load a BEQ' : 'automatic'}` });
+            setTimeout(load, 1500);
+        } catch (e) {
+            addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
+        }
+    };
+
+    const shown = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return matches.filter(m => {
+            const st = m.status === 'Never' ? 'Overridden' : m.status;
+            if (filter !== 'All' && st !== filter) return false;
+            if (!q) return true;
+            return m.subject.title.toLowerCase().includes(q) || (m.chosenText || '').toLowerCase().includes(q);
+        });
+    }, [matches, filter, search]);
+
+    const counts = useMemo(() => {
+        const c: Record<string, number> = {};
+        matches.forEach(m => { const st = m.status === 'Never' ? 'Overridden' : m.status; c[st] = (c[st] || 0) + 1; });
+        return c;
+    }, [matches]);
+
+    return (
+        <Container className="max-w-6xl">
+            <PageHeader title="Current matches" description="What each movie would load, and why. Overrides apply from the next play." />
+            <Card className="mb-4">
+                <CardContent className="p-4 flex flex-wrap items-center gap-3">
+                    <Button onClick={startScan} disabled={scan?.running}>
+                        {scan?.running ? `Scanning ${scan.done}/${scan.total}…` : 'Scan whole library'}
+                    </Button>
+                    {FILTERS.map(f => (
+                        <Button key={f} size="sm" variant={filter === f ? 'default' : 'outline'} onClick={() => setFilter(f)}>
+                            {f}{f !== 'All' && counts[f] ? ` (${counts[f]})` : ''}
+                        </Button>
+                    ))}
+                    <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1 min-w-[160px]"
+                        placeholder="Search" value={search} onChange={e => setSearch(e.target.value)} />
+                    <span className="text-xs text-muted-foreground">
+                        {scan?.finished ? `Last scan: ${new Date(scan.finished * 1000).toLocaleString()}` : 'Not scanned yet'}
+                        {scan?.error ? ` · ${scan.error}` : ''}
+                        {scan?.newHolds ? ` · ${scan.newHolds} new in the review queue` : ''}
+                    </span>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardContent className="p-0">
+                    <table className="w-full text-sm">
+                        <thead className="bg-muted text-left">
+                            <tr>
+                                <th className="p-2">Movie</th>
+                                <th className="p-2">Status</th>
+                                <th className="p-2">Will load</th>
+                                <th className="p-2">Why</th>
+                                <th className="p-2">Override</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {shown.map(m => (
+                                <Fragment key={m.subject.titleKey}>
+                                    <tr className="border-t border-border align-top">
+                                        <td className="p-2">
+                                            <button className="text-left hover:underline" onClick={() => setOpen(open === m.subject.titleKey ? null : m.subject.titleKey)}>
+                                                {m.subject.title} {m.subject.year ? `(${m.subject.year})` : ''}
+                                            </button>
+                                            <div className="text-xs text-muted-foreground">
+                                                {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition || 'plain', m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
+                                            </div>
+                                        </td>
+                                        <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>
+                                        <td className="p-2">{m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}</td>
+                                        <td className="p-2 text-muted-foreground">{m.why}</td>
+                                        <td className="p-2 space-y-1">
+                                            <select className="h-8 w-full rounded-md border border-input bg-background px-1 text-sm"
+                                                value={overrideMode(m) === 'pin' ? 'pin' : overrideMode(m)}
+                                                onChange={e => {
+                                                    if (e.target.value === 'pin') setOpen(m.subject.titleKey);
+                                                    else setOverride(m, e.target.value);
+                                                }}>
+                                                <option value="">Automatic</option>
+                                                <option value="pin">Use this BEQ instead…</option>
+                                                <option value="never">Never load a BEQ</option>
+                                            </select>
+                                            {overrideMode(m) === 'pin' && (
+                                                <div className="text-xs">Pinned: {entryLabel(m.candidates.find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen || m.candidates[0].Entry)}</div>
+                                            )}
+                                        </td>
+                                    </tr>
+                                    {open === m.subject.titleKey && (
+                                        <tr className="bg-muted/40">
+                                            <td colSpan={5} className="p-3 text-xs space-y-2">
+                                                <div>
+                                                    File: {m.subject.fileName} · {m.subject.track} (from {m.subject.trackSource}, codec by {m.subject.codecSource})
+                                                </div>
+                                                <div className="font-semibold">Every BEQ for this title (pick one to use it instead):</div>
+                                                <ul className="space-y-1">
+                                                    {m.candidates.map(c => (
+                                                        <li key={c.Entry.id} className="flex items-center gap-2">
+                                                            <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use</Button>
+                                                            <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
+                                                            <span className="text-muted-foreground">
+                                                                {c.Reason}{c.Hold ? ` · held: ${c.Hold.Text}` : ''} · id {c.Entry.id}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                    {m.candidates.length === 0 && <li>No BEQ in the catalogue for this title.</li>}
+                                                </ul>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </Fragment>
+                            ))}
+                            {shown.length === 0 && (
+                                <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">
+                                    {matches.length === 0 ? 'Nothing yet: press "Scan whole library", or play a movie.' : 'No titles match the filter.'}
+                                </td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </CardContent>
+            </Card>
+        </Container>
+    );
+}

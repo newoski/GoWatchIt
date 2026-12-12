@@ -44,38 +44,14 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
-                key: 'mvmode',
-                label: 'BEQ Master Volume Adjustment',
-                description: 'How the BEQ\'s master volume (MV) adjustment is applied to the MiniDSP input gain. Cuts always apply in full; boosts are scaled and capped by the two settings below. Off sends 0 dB.',
-                type: 'select',
-                options: [
-                    { label: 'Cuts + boosts', value: 'cutsandboosts' },
-                    { label: 'Cuts only', value: 'cuts' },
-                    { label: 'Off', value: 'off' }
-                ],
-                defaultValue: 'cutsandboosts',
-                section: 'ezbeq'
-            },
-            {
-                key: 'mvboostscalepercent',
-                label: 'MV Boost Scaling (%)',
-                description: 'Percentage of a positive MV adjustment to apply (0-100). Used in "Cuts + boosts" mode only.',
+                key: 'normalinputgaindb',
+                label: 'Normal Input Gain (dB)',
+                description: 'MiniDSP input gain set on every BEQ load and unload. The BEQ catalogue\'s MV is a whole-track volume change for the AVR, so it is never applied to the MiniDSP. Leave at 0 unless you run lower input gain for headroom.',
                 type: 'number',
-                min: 0,
-                max: 100,
-                step: 1,
-                defaultValue: 50,
-                section: 'ezbeq'
-            },
-            {
-                key: 'mvboostcapdb',
-                label: 'MV Boost Cap (dB)',
-                description: 'Maximum boost in dB, applied after the scaling (0-12, 0 = no boosts). Example: +8 dB at 50 % = +4, capped at 3 = +3 dB.',
-                type: 'number',
-                min: 0,
+                min: -72,
                 max: 12,
                 step: 0.5,
-                defaultValue: 3,
+                defaultValue: 0,
                 section: 'ezbeq'
             },
             {
@@ -111,17 +87,79 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
-                key: 'looseeditionmatching',
-                label: 'Loose Edition Matching',
-                description: 'Last resort for files without an edition: if no generic or theatrical BEQ exists, allow a BEQ made for another cut (e.g. Extended). Never used when a proper match exists.',
+                key: 'exactcodecdetection',
+                label: 'Exact Codec Detection',
+                description: 'Read the audio format from Plex\'s technical fields (codec, profile, channels), e.g. DTS:X, LPCM 5.1, DD 5.1. Off = GoWatchIt\'s original logic, which reads display names.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'koditracklookup',
+                label: 'Ask Kodi Which Track Is Playing',
+                description: 'With PlexKodiConnect, Plex doesn\'t know which audio track Kodi picked. Off = use the track Plex has stored.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodifollowswitches',
+                label: 'Follow Track Switches',
+                description: 'While a movie plays, check with Kodi every 5 s; a track switch that holds for 10 s chooses the BEQ again (stereo unloads, back to Atmos reloads).',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodiurl',
+                label: 'Kodi Address',
+                description: 'Kodi\'s web server (Settings > Services > Control). Blank = the Plex player\'s address, port 8080.',
+                type: 'text',
+                placeholder: '192.168.50.234:8080',
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodiuser',
+                label: 'Kodi Username',
+                description: 'Only if Kodi asks for one',
+                type: 'text',
+                section: 'ezbeq'
+            },
+            {
+                key: 'kodipassword',
+                label: 'Kodi Password',
+                description: 'Only if Kodi asks for one',
+                type: 'password',
+                section: 'ezbeq'
+            },
+            {
+                key: 'holdaicreated',
+                label: 'Hold AI-made BEQs for Review',
+                description: 'BEQs the author marked "AI Created" wait in the review queue until approved. Off = treat them like any other BEQ.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'autoapprovethreadcuts',
+                label: 'Auto-approve Cuts the Thread Confirms',
+                description: 'A blank BEQ (no cut named) loads for an edition file when its author said in the BEQ thread it fits that cut. Off = those go to the review queue too.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
+                key: 'approveresolutionnotes',
+                label: 'Approve "UHD only" / "Blu-ray only" Warnings',
+                description: 'Warnings that only restrict the resolution, which GoWatchIt checks itself. On = approved as a category instead of one by one.',
                 type: 'checkbox',
                 defaultValue: false,
                 section: 'ezbeq'
             },
             {
-                key: 'skipeditionmatching',
-                label: 'Skip Edition Matching',
-                description: 'Skip edition matching entirely. Not recommended.',
+                key: 'approvecodecnotes',
+                label: 'Approve "Only for the X track" Warnings',
+                description: 'Warnings that only restrict the codec, which the codec check already enforces. On = approved as a category.',
                 type: 'checkbox',
                 defaultValue: false,
                 section: 'ezbeq'

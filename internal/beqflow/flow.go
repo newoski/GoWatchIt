@@ -288,7 +288,28 @@ func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s 
 	if r.Chosen != nil {
 		v.ChosenText = r.Chosen.Label()
 	}
+	stripFilters(&v)
 	return v, nil
+}
+
+// stripFilters drops the filter lists (only needed to spot placeholders) so stored matches stay small
+func stripFilters(v *MatchView) {
+	if v.Chosen != nil {
+		c := *v.Chosen
+		c.Filters = nil
+		v.Chosen = &c
+	}
+	if v.Held != nil {
+		h := *v.Held
+		h.Entry.Filters = nil
+		v.Held = &h
+	}
+	for i := range v.Candidates {
+		v.Candidates[i].Entry.Filters = nil
+	}
+	for i := range v.Ties {
+		v.Ties[i].Filters = nil
+	}
 }
 
 // record stores the match and puts a held BEQ in the review queue; it returns true when the queue item is new

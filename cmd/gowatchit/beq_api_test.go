@@ -1,0 +1,100 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/iloveicedgreentea/go-plex/internal/beq"
+	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/stretchr/testify/require"
+)
+
+func beqRouter(t *testing.T) (*gin.Engine, *beqstore.Store) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { db.Close() })
+	st, err := beqstore.Init(db)
+	require.NoError(t, err)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	registerBeqRoutes(r)
+	return r, st
+}
+
+func call(t *testing.T, r *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestReviewQueueApproveKinds(t *testing.T) {
+	r, st := beqRouter(t)
+	// blank BEQ for an edition file -> approving adds a relabel fix
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "cr", Digest: "d", TitleKey: "x:1", Title: "Casino Royale", Kind: string(beq.HoldBlankEdition), RelabelTo: "extended"})
+	w := call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"cr","digest":"d","titleKey":"x:1"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	fixes, _ := st.Fixes()
+	require.Len(t, fixes, 1)
+	require.Equal(t, "relabel", fixes[0].Kind)
+	require.Equal(t, "extended", fixes[0].Value)
+
+	// tie -> approving the pick records a decision for that entry
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "a", Digest: "da", TitleKey: "x:2", Title: "13th Warrior", Kind: string(beq.HoldTie),
+		Ties: []beq.Entry{{ID: "a", Digest: "da"}, {ID: "b", Digest: "db"}}})
+	w = call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"a","digest":"da","titleKey":"x:2","pickId":"b"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	d, _ := st.Decisions("", nil)
+	require.True(t, d.ByEntry["b"].Approved)
+
+	// warning -> block
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "w", Digest: "dw", TitleKey: "x:3", Kind: string(beq.HoldWarning), Text: "Author warning: DO NOT USE UNTIL AFTER 40 SECONDS"})
+	w = call(t, r, http.MethodPost, "/api/beq/queue/block", `{"entryId":"w","digest":"dw","titleKey":"x:3"}`)
+	require.Equal(t, http.StatusOK, w.Code)
+	d, _ = st.Decisions("", nil)
+	require.False(t, d.ByEntry["w"].Approved)
+
+	// approve recommended only takes informational warnings
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "i", Digest: "di", TitleKey: "x:4", Kind: string(beq.HoldWarning), Text: "Author warning: +3MV"})
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "t", Digest: "dt", TitleKey: "x:5", Kind: string(beq.HoldWarning), Text: "Author warning: Good if you remove first minute and last minute"})
+	w = call(t, r, http.MethodPost, "/api/beq/queue/approve-recommended", ``)
+	var res map[string]int
+	_ = json.Unmarshal(w.Body.Bytes(), &res)
+	require.Equal(t, 1, res["approved"])
+
+	pending := call(t, r, http.MethodGet, "/api/beq/queue?status=pending", "")
+	var items []beqstore.QueueItem
+	_ = json.Unmarshal(pending.Body.Bytes(), &items)
+	require.Len(t, items, 1)
+	require.Equal(t, "t", items[0].EntryID)
+}
+
+func TestFixAndOverrideEndpoints(t *testing.T) {
+	r, st := beqRouter(t)
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/fixes", `{"entryId":"x","kind":"relabel"}`).Code)
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/fixes", `{"entryId":"x","kind":"extra_codec","value":"DTS-HD MA 5.1"}`).Code)
+	fixes, _ := st.Fixes()
+	require.Len(t, fixes, 1)
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/fixes/1", `{"enabled":false}`).Code)
+	fixes, _ = st.Fixes()
+	require.False(t, fixes[0].Enabled)
+
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"tmdb:1","mode":"pin"}`).Code)
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"tmdb:1","mode":"pin","entryId":"e","digest":"d"}`).Code)
+	o, _ := st.Override("tmdb:1")
+	require.Equal(t, beq.OverridePin, o.Mode)
+	d, _ := st.Decisions("", nil)
+	require.True(t, d.ByEntry["e"].Approved, "pinning approves the BEQ")
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"tmdb:1","mode":""}`).Code)
+	o, _ = st.Override("tmdb:1")
+	require.Nil(t, o)
+}

@@ -181,4 +181,8 @@ func normalizeEZBEQConfig(ez *models.EZBEQConfig) {
 	ez.AdjustMasterVolumeWithProfile = ez.MVMode != models.MVModeOff
 	ez.MVBoostScalePercent = math.Max(0, math.Min(100, ez.MVBoostScalePercent))
 	ez.MVBoostCapDB = math.Max(0, math.Min(12, ez.MVBoostCapDB))
+	if math.IsNaN(ez.NormalInputGainDB) {
+		ez.NormalInputGainDB = 0
+	}
+	ez.NormalInputGainDB = math.Max(-72, math.Min(12, ez.NormalInputGainDB))
 }
