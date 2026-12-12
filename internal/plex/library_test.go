@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -99,5 +100,32 @@ func TestPatternsAndPaths(t *testing.T) {
 	}
 	if s, se, ep, ok := EpisodeFromFileName("Room.237.2012.1080p.mkv"); ok {
 		t.Logf("known limitation: %s %d %d (dotted movie names with a 3-digit number)", s, se, ep)
+	}
+}
+
+func TestLibrariesAndFolders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<MediaContainer><Directory key="1" type="movie" title="Movies"><Location path="/movies"/></Directory>`+
+			`<Directory key="2" type="show" title="TV"><Location path="/tv"/><Location path="/tv2"/></Directory>`+
+			`<Directory key="3" type="artist" title="Music"><Location path="/music"/></Directory></MediaContainer>`)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	pc, _ := NewClient(u.Scheme, u.Hostname(), u.Port())
+	pc.HTTPClient.RetryMax = 0
+	libs, err := pc.Libraries(context.Background())
+	if err != nil || len(libs) != 2 || len(libs[1].Locations) != 2 {
+		t.Fatalf("%v %+v", err, libs)
+	}
+	got := Folders(libs, []string{
+		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Loki/Loki.101.Glorious.Purpose.mkv",
+		"/movies/Heat (1995)/Heat (1995).mkv",
+		"/elsewhere/x.mkv",
+	})
+	want := []string{"/movies", "/movies/Heat (1995)", "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)",
+		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+",
+		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Loki", "/tv", "/tv2"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("folders:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

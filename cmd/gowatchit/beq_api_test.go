@@ -130,3 +130,18 @@ func TestValidateEZBEQConfig(t *testing.T) {
 	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{EpisodeFilePatterns: `^(?P<show>.+)\.(\d)`}))
 	require.Error(t, validateEZBEQConfig(&models.EZBEQConfig{KodiPort: "80a"}))
 }
+
+func TestKodiTest(t *testing.T) {
+	r, _ := beqRouter(t)
+	kodiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		_, _ = w.Write([]byte(`{"result":[]}`))
+	}))
+	defer kodiSrv.Close()
+	w := call(t, r, http.MethodPost, "/api/beq/kodi/test", `{"address":"`+kodiSrv.URL+`"}`)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `"ok":true`)
+	require.Contains(t, w.Body.String(), "nothing playing")
+	w = call(t, r, http.MethodPost, "/api/beq/kodi/test", `{"address":"127.0.0.1","port":"1"}`)
+	require.Contains(t, w.Body.String(), `"ok":false`)
+	require.Contains(t, w.Body.String(), "127.0.0.1:1")
+}

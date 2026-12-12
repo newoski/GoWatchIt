@@ -880,6 +880,31 @@ func (c *BeqClient) SearchEntries(q url.Values) ([]beq.Entry, error) {
 	return out, nil
 }
 
+// CatalogueMeta is what the catalogue holds: its authors, languages and audio types (for the settings pickers)
+type CatalogueMeta struct {
+	Authors    []string `json:"authors"`
+	Languages  []string `json:"languages"`
+	AudioTypes []string `json:"audioTypes"`
+}
+
+// Meta asks ezBEQ for the catalogue's authors, languages and audio types
+func (c *BeqClient) Meta() (CatalogueMeta, error) {
+	var m CatalogueMeta
+	if c == nil {
+		return m, errors.New("beq client is nil")
+	}
+	for path, out := range map[string]*[]string{"/api/1/authors": &m.Authors, "/api/1/languages": &m.Languages, "/api/1/audiotypes": &m.AudioTypes} {
+		res, err := c.makeReq(path, nil, http.MethodGet)
+		if err != nil {
+			return m, err
+		}
+		if err := json.Unmarshal(res, out); err != nil {
+			return m, fmt.Errorf("ezBEQ %s: %v", path, err)
+		}
+	}
+	return m, nil
+}
+
 // LoadEntry loads a chosen catalogue entry at the given input gain (the "normal input gain": BEQ MV is never
 // applied to the miniDSP). loaded is false when exactly this entry at this gain is already live.
 func (c *BeqClient) LoadEntry(m *models.BeqSearchRequest, entryID, author string, gain float64, title string) (loaded bool, err error) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,10 +60,80 @@ type LibraryItem struct {
 
 type sectionList struct {
 	Directory []struct {
-		Key   string `xml:"key,attr"`
-		Type  string `xml:"type,attr"`
-		Title string `xml:"title,attr"`
+		Key      string `xml:"key,attr"`
+		Type     string `xml:"type,attr"`
+		Title    string `xml:"title,attr"`
+		Location []struct {
+			Path string `xml:"path,attr"`
+		} `xml:"Location"`
 	} `xml:"Directory"`
+}
+
+// Library is a Plex library: its name, kind ("movie" or "show") and folders
+type Library struct {
+	Key       string   `json:"key"`
+	Title     string   `json:"title"`
+	Type      string   `json:"type"`
+	Locations []string `json:"locations"`
+}
+
+// Libraries lists the Plex movie and TV libraries with their folders
+func (c *PlexClient) Libraries(ctx context.Context) ([]Library, error) {
+	res, err := c.makePlexReq(ctx, "/library/sections")
+	if err != nil {
+		return nil, err
+	}
+	var sections sectionList
+	if err := xml.Unmarshal(res, &sections); err != nil {
+		return nil, fmt.Errorf("plex sections: %w", err)
+	}
+	out := []Library{}
+	for _, s := range sections.Directory {
+		if s.Type != "movie" && s.Type != "show" {
+			continue
+		}
+		l := Library{Key: s.Key, Title: s.Title, Type: s.Type, Locations: []string{}}
+		for _, loc := range s.Location {
+			l.Locations = append(l.Locations, loc.Path)
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// Folders lists folders for the Media Folders picker: each library folder, and the folders below it that hold
+// the given files, down to the files' own folders (sorted, no duplicates)
+func Folders(libs []Library, files []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(f string) {
+		if f != "" && !seen[strings.ToLower(f)] {
+			seen[strings.ToLower(f)] = true
+			out = append(out, f)
+		}
+	}
+	roots := []string{}
+	for _, l := range libs {
+		for _, loc := range l.Locations {
+			r := normFolder(loc)
+			roots = append(roots, r)
+			add(r)
+		}
+	}
+	for _, f := range files {
+		p := normFolder(f)
+		for _, r := range roots {
+			if !strings.HasPrefix(strings.ToLower(p), strings.ToLower(r)+"/") {
+				continue
+			}
+			dir := p[:strings.LastIndex(p, "/")]
+			for d := dir; len(d) > len(r); d = d[:strings.LastIndex(d, "/")] {
+				add(d)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
+	return out
 }
 
 type itemList struct {

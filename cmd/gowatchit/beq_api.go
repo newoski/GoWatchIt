@@ -2,18 +2,24 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
+	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
+	"github.com/iloveicedgreentea/go-plex/internal/kodi"
 	"github.com/iloveicedgreentea/go-plex/internal/logger"
+	"github.com/iloveicedgreentea/go-plex/internal/plex"
 )
 
 // BEQ review queue, fixes, overrides and current matches
@@ -35,6 +41,10 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.POST("/fixes/:id", beqSetFix)
 	g.DELETE("/fixes/:id", beqDeleteFix)
 	g.POST("/override", beqOverride)
+	g.GET("/catalogue", beqCatalogue)
+	g.POST("/kodi/test", beqKodiTest)
+	g.GET("/plex/libraries", beqPlexLibraries)
+	g.GET("/plex/folders", beqPlexFolders)
 	g.GET("/classify", func(c *gin.Context) {
 		c.JSON(http.StatusOK, beqflow.Classify(c.Query("path"), c.Query("title"), config.GetEZBeqConfig()))
 	})
@@ -399,4 +409,101 @@ func beqOverride(c *gin.Context) {
 	}
 	recheckQuietly(o.TitleKey)
 	c.JSON(http.StatusOK, gin.H{"message": "saved"})
+}
+
+// beqCatalogue: the catalogue's authors, languages and audio types, for the settings pickers
+func beqCatalogue(c *gin.Context) {
+	bc, err := ezbeq.NewClient()
+	if err != nil {
+		fail(c, http.StatusBadGateway, err)
+		return
+	}
+	m, err := bc.Meta()
+	if err != nil {
+		fail(c, http.StatusBadGateway, fmt.Errorf("couldn't read the BEQ catalogue from ezBEQ: %w", err))
+		return
+	}
+	c.JSON(http.StatusOK, m)
+}
+
+func plexLibraries(c *gin.Context) ([]plex.Library, bool) {
+	if !config.IsPlexEnabled() {
+		fail(c, http.StatusBadRequest, errors.New("Plex is not enabled in the settings"))
+		return nil, false
+	}
+	pc, err := plex.NewClient(config.GetPlexScheme(), config.GetPlexUrl(), config.GetPlexPort())
+	if err != nil {
+		fail(c, http.StatusBadGateway, err)
+		return nil, false
+	}
+	libs, err := pc.Libraries(c.Request.Context())
+	if err != nil {
+		fail(c, http.StatusBadGateway, fmt.Errorf("couldn't list the Plex libraries: %w", err))
+		return nil, false
+	}
+	return libs, true
+}
+
+// beqPlexLibraries: the Plex movie and TV libraries, for the scan pickers
+func beqPlexLibraries(c *gin.Context) {
+	if libs, ok := plexLibraries(c); ok {
+		c.JSON(http.StatusOK, libs)
+	}
+}
+
+// beqPlexFolders: the library folders, plus the folders below them that hold titles seen by a scan or a play
+func beqPlexFolders(c *gin.Context) {
+	libs, ok := plexLibraries(c)
+	if !ok {
+		return
+	}
+	files := []string{}
+	if st := beqstore.Get(); st != nil {
+		rows, err := st.Matches()
+		if err == nil {
+			for _, raw := range rows {
+				var m struct {
+					Subject struct {
+						Path string `json:"path"`
+					} `json:"subject"`
+				}
+				if json.Unmarshal(raw, &m) == nil && m.Subject.Path != "" {
+					files = append(files, m.Subject.Path)
+				}
+			}
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"folders": plex.Folders(libs, files), "scanned": len(files)})
+}
+
+// beqKodiTest checks a Kodi address from the settings form (before saving): reachable, and what it's playing
+func beqKodiTest(c *gin.Context) {
+	var b struct {
+		Address  string `json:"address"`
+		Port     string `json:"port"`
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(b.Address) == "" {
+		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "No address: GoWatchIt will use the Plex player's address. Enter Kodi's address to test it."})
+		return
+	}
+	if b.Password == "" {
+		b.Password = config.GetEZBeqConfig().KodiPassword // the form doesn't send back a saved password
+	}
+	kc := kodi.NewClientWith(b.Address, b.User, b.Password, b.Port, 4*time.Second)
+	p, err := kc.NowPlaying(c.Request.Context())
+	switch {
+	case errors.Is(err, kodi.ErrNothingPlaying):
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": "Kodi answered at " + kc.URL + " (nothing playing right now)."})
+	case err != nil:
+		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "No answer from " + kc.URL + ": " + err.Error() +
+			". Check Kodi's Settings > Services > Control: \"Allow remote control via HTTP\" on, and the port."})
+	default:
+		c.JSON(http.StatusOK, gin.H{"ok": true, "message": fmt.Sprintf("Kodi answered at %s, playing audio track %d of %d.", kc.URL, p.Current.Index+1, len(p.Streams))})
+	}
 }

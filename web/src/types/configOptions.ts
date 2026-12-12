@@ -114,7 +114,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 key: 'kodiurl',
                 label: 'Kodi Address',
                 description: 'Kodi\'s web server (Settings > Services > Control). Blank = the Plex player\'s address, port 8080.',
-                type: 'text',
+                type: 'kodiAddress',
                 placeholder: '192.168.50.234:8080',
                 section: 'ezbeq'
             },
@@ -135,53 +135,56 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'kodiport',
                 label: 'Kodi Port',
-                description: 'Used when the Kodi address has no port. Blank = 8080.',
-                type: 'text',
+                description: 'Used when the Kodi address has no port. Blank = 8080 (Kodi\'s default).',
+                type: 'port',
                 placeholder: '8080',
                 section: 'ezbeq'
             },
             {
                 key: 'kodipollseconds',
                 label: 'Kodi Check Interval (s)',
-                description: 'Seconds between track checks while playing. 0 = 5.',
-                type: 'number', min: 0, max: 60, step: 1, defaultValue: 0,
+                description: 'How often GoWatchIt asks Kodi which track is playing.',
+                type: 'numberChoice',
+                options: [{ label: 'Default (5 s)', value: '0' }, { label: '2 s', value: '2' }, { label: '3 s', value: '3' }, { label: '5 s', value: '5' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }, { label: '30 s', value: '30' }],
                 section: 'ezbeq'
             },
             {
                 key: 'kodiconfirmpolls',
                 label: 'Checks Before a Switch Counts',
-                description: 'A new track must show on this many checks in a row before the BEQ changes (ignores quick flips). 0 = 2.',
-                type: 'number', min: 0, max: 10, step: 1, defaultValue: 0,
+                description: 'A new track must show on this many checks in a row before the BEQ changes, so flicking through tracks doesn\'t reload BEQs.',
+                type: 'numberChoice',
+                options: [{ label: 'Default (2 checks)', value: '0' }, { label: '1 check (switch at once)', value: '1' }, { label: '2 checks', value: '2' }, { label: '3 checks', value: '3' }, { label: '4 checks', value: '4' }, { label: '5 checks', value: '5' }],
                 section: 'ezbeq'
             },
             {
                 key: 'koditimeoutseconds',
                 label: 'Kodi Answer Timeout (s)',
-                description: 'How long to wait for Kodi before using Plex\'s stored track. 0 = 4.',
-                type: 'number', min: 0, max: 30, step: 1, defaultValue: 0,
+                description: 'How long to wait for Kodi before using the track Plex has stored.',
+                type: 'numberChoice',
+                options: [{ label: 'Default (4 s)', value: '0' }, { label: '2 s', value: '2' }, { label: '4 s', value: '4' }, { label: '6 s', value: '6' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }],
                 section: 'ezbeq'
             },
             {
                 key: 'scanmovielibraries',
                 label: 'Scan: Movie Libraries',
-                description: 'Plex movie libraries the "Scan whole library" button checks, comma separated. Blank = all movie libraries; none = skip movies.',
-                type: 'text',
+                description: 'Which Plex movie libraries the "Scan whole library" button checks.',
+                type: 'movieLibraries',
                 placeholder: 'Movies, 4K Movies',
                 section: 'ezbeq'
             },
             {
                 key: 'scantvlibraries',
                 label: 'Scan: TV Libraries',
-                description: 'Plex TV libraries the scan checks (only with TV BEQ on), comma separated. Blank = all TV libraries; none = skip TV.',
-                type: 'text',
+                description: 'Which Plex TV libraries the scan checks (only when TV BEQ is on).',
+                type: 'tvLibraries',
                 placeholder: 'TV Shows',
                 section: 'ezbeq'
             },
             {
                 key: 'mediafolders',
                 label: 'Media Folders: What Each Holds',
-                description: 'Optional. Tells GoWatchIt whether a folder holds movies, TV episodes, or both, as path = movies, tv or both, separated by semicolons. Use paths as Plex shows them (Get Info → Files); the most specific folder wins. Plex TV libraries are always TV. Any folder not listed is treated as both: each file is a TV episode if its name has a season and episode in it (Show.Name.101, S01E02, 1x02, Season 1 Episode 2), otherwise a movie. Mark a folder tv if its episode files have no season/episode in the name (the show is then the folder name), or movies if a movie name could look like an episode (Room.237.2012). Check a path with “Check a file” on the Current matches page.',
-                type: 'text',
+                description: 'Optional: tell GoWatchIt what a folder holds. "Movies and TV" decides per file: a name with a season and episode (Show.Name.101, S01E02, 1x02) is a TV episode, anything else a movie. "TV only" makes every file an episode, even without numbers in its name (the show is the folder name). "Movies only" never guesses episodes. A folder not listed counts as "Movies and TV"; Plex TV libraries are always TV. The most specific folder wins, so you can set a parent and override a sub-folder. Check any file with "Check a file" on the Current matches page.',
+                type: 'mediaFolders', wide: true,
                 placeholder: '/movies = movies; /movies/Marvel Collection = both; /tv = tv',
                 section: 'ezbeq'
             },
@@ -202,8 +205,8 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'unknownlanguage',
                 label: 'Language When Plex Has None',
-                description: 'Language assumed for a track Plex has no language for (BEQs for that language are preferred). Blank = English.',
-                type: 'text',
+                description: 'When Plex doesn\'t know a track\'s language, prefer BEQs made for this language.',
+                type: 'language',
                 placeholder: 'English',
                 section: 'ezbeq'
             },
@@ -250,16 +253,16 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'preferredauthor',
                 label: 'BEQ Preferred Authors',
-                description: 'Authors in order of preference, comma separated. Other authors are still used when none of these has a BEQ for the title. Leave blank to use any. Recommended (closest to aron7awol first): aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007',
-                type: 'text',
+                description: 'Authors in order of preference: use the arrows to reorder. Authors not listed are still used when none of these has a BEQ for the title. Recommended: aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007.',
+                type: 'authorOrder',
                 placeholder: 'aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007',
                 section: 'ezbeq'
             },
             {
                 key: 'blacklistauthor',
                 label: 'BEQ Blacklisted Authors',
-                description: 'Authors to never load, comma separated. Wins over Preferred Authors.',
-                type: 'text',
+                description: 'Tick authors whose BEQs should never load. Wins over Preferred Authors.',
+                type: 'authorSet', wide: true,
                 placeholder: 'author1, author2',
                 section: 'ezbeq'
             },

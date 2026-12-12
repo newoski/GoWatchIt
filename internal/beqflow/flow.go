@@ -49,6 +49,7 @@ type Subject struct {
 	CodecFrom string   `json:"codecSource"` // "exact", "original logic"
 	KindFrom  string   `json:"kindSource"`  // how the kind was decided, in words for the page
 	FileName  string   `json:"fileName"`
+	Path      string   `json:"path"` // the file's full path, as Plex has it
 	kodiIndex int
 	kodi      *kodi.Client
 }
@@ -83,6 +84,7 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 		Kind:      KindMovie,
 		TMDB:      plex.TMDBOf(mc),
 		FileName:  baseName(v.Media.Part.File),
+		Path:      v.Media.Part.File,
 		kodiIndex: -1,
 	}
 	classify(&s, mc, cfg, log)
