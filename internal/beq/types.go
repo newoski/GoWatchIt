@@ -74,6 +74,9 @@ type File struct {
 	FileName string
 	// Episode, for TV BEQs: season and episode number (0 = unknown)
 	Season, Episode int
+	// Special: a season 0 episode (Plex says season 0, or the file name says S00Exx). Only a BEQ made for season 0
+	// loads on its own; a BEQ for the whole series or all of another season waits in the review queue.
+	Special bool
 }
 
 // Settings that shape the selection
@@ -178,6 +181,7 @@ const (
 	HoldAI           HoldKind = "ai"
 	HoldBlankEdition HoldKind = "blank_edition"
 	HoldCutForPlain  HoldKind = "cut_for_plain" // plain file, but the only BEQ for the track names a cut
+	HoldSpecial      HoldKind = "special"       // season 0 special, and the BEQ isn't made for season 0
 	HoldTie          HoldKind = "tie"
 	HoldPinUpdated   HoldKind = "pin_updated"
 )

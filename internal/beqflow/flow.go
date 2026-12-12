@@ -181,6 +181,7 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 		ep, _ := strconv.Atoi(v.Index)
 		s.Kind, s.Parent = KindEpisode, plex.CleanShowName(v.GrandparentTitle)
 		s.File.Season, s.File.Episode = se, ep
+		s.File.Special = strings.TrimSpace(v.ParentIndex) == "0" && ep > 0
 		s.KindFrom = "TV episode: from a Plex TV library"
 		return
 	}
@@ -206,7 +207,7 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 	case plex.FolderTV:
 		s.Kind = KindEpisode
 		if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
-			s.Parent, s.File.Season, s.File.Episode = show, season, ep
+			s.Parent, s.File.Season, s.File.Episode, s.File.Special = show, season, ep, season == 0
 			s.KindFrom = "TV episode: " + where + "; show, season and episode from the file name"
 			return
 		}
@@ -216,7 +217,7 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 	case plex.FolderBoth:
 		if show, season, ep, ok := plex.EpisodeFromFileNameWith(path, pats); ok {
 			s.Kind, s.Parent = KindEpisode, show
-			s.File.Season, s.File.Episode = season, ep
+			s.File.Season, s.File.Episode, s.File.Special = season, ep, season == 0
 			s.KindFrom = "TV episode: " + where + "; the file name looks like an episode"
 			return
 		}

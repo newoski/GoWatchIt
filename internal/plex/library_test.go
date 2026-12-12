@@ -131,3 +131,19 @@ func TestLibrariesAndFolders(t *testing.T) {
 		t.Fatalf("folders:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// "S00E03" is a special (season 0, written out); "Show.001.Title" and a missing season are not
+func TestSeasonZeroFileNames(t *testing.T) {
+	show, se, ep, ok := EpisodeFromFileName("/tv/Band of Brothers/Specials/Band.of.Brothers.S00E03.We.Stand.Alone.Together.BluRay.1080p.Remux.mkv")
+	if !ok || show != "Band of Brothers" || se != 0 || ep != 3 {
+		t.Fatalf("S00E03: %q %d %d %v", show, se, ep, ok)
+	}
+	if _, se, ep, ok := EpisodeFromFileName("/tv/The Pacific/The Pacific - s00e99 - He Has Seen War.mkv"); !ok || se != 0 || ep != 99 {
+		t.Fatalf("s00e99: %d %d %v", se, ep, ok)
+	}
+	for _, name := range []string{"/movies/Agent.001.Origins.mkv", "/movies/Show.000.Pilot.mkv", "/movies/Room.237.2012.1080p.mkv"} {
+		if s, se, ep, ok := EpisodeFromFileName(name); ok && se == 0 {
+			t.Fatalf("%s read as a special: %q %d %d", name, s, se, ep)
+		}
+	}
+}

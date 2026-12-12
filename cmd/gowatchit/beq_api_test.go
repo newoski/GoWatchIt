@@ -186,3 +186,32 @@ func TestBlockScopeAndUndo(t *testing.T) {
 	_, still := d.ByEntry["ai"]
 	require.False(t, still)
 }
+
+// a season 0 special: approve pins the series BEQ for that special's file only; undo un-pins; block is per file
+func TestApproveSpecial(t *testing.T) {
+	r, st := beqRouter(t)
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "bob", Digest: "d", TitleKey: "plex:32296", Title: "Band of Brothers · Episode 3", Kind: string(beq.HoldSpecial)})
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "bob", Digest: "d", TitleKey: "plex:32298", Title: "Band of Brothers · Episode 99", Kind: string(beq.HoldSpecial)})
+	w := call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"bob","digest":"d","titleKey":"plex:32296"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	o, _ := st.Override("plex:32296")
+	require.NotNil(t, o)
+	require.Equal(t, "pin", string(o.Mode))
+	require.Equal(t, "bob", o.EntryID)
+	other, _ := st.Override("plex:32298")
+	require.Nil(t, other, "approving one special must not pin the others")
+	d, _ := st.Decisions("", nil)
+	_, global := d.ByEntry["bob"]
+	require.False(t, global, "a special approval must not approve the series BEQ everywhere")
+	w = call(t, r, http.MethodPost, "/api/beq/queue/undo", `{"entryId":"bob","digest":"d","titleKey":"plex:32296"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	o, _ = st.Override("plex:32296")
+	require.Nil(t, o)
+	w = call(t, r, http.MethodPost, "/api/beq/queue/block", `{"entryId":"bob","digest":"d","titleKey":"plex:32298"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	d, _ = st.Decisions("plex:32298", nil)
+	require.Equal(t, "d", d.TitleBlocks["bob"])
+	d, _ = st.Decisions("plex:32296", nil)
+	_, blockedHere := d.TitleBlocks["bob"]
+	require.False(t, blockedHere, "a special block is for that file only")
+}

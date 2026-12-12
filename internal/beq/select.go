@@ -339,20 +339,34 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 
 	// TV: season and episode
 	episodeRank := 0
-	if file.Season > 0 && e.Season != "" {
+	special, specialFor := false, "" // a season 0 special and a BEQ not made for season 0: offered for review
+	switch {
+	case file.Special:
+		sn, seasonEps, ok := parseSeason(e.Season)
+		switch {
+		case e.Season != "" && ok && sn == 0:
+			var why string
+			if episodeRank, why = episodeFit(e, seasonEps, file.Episode); why != "" {
+				return why, false, nil, nil
+			}
+			episodeRank++ // made for season 0 beats a whole-series BEQ (which waits for review) whatever the author order
+		case e.Season != "" && ok && (len(seasonEps) > 0 || len(parseEpisodes(e.Episodes)) > 0):
+			return fmt.Sprintf("made for episodes of season %d; this is a season 0 special", sn), false, nil, nil
+		default:
+			// a whole-series BEQ, or one for all of another season: offered for review, never loaded on its own
+			special, specialFor = true, "the whole series"
+			if e.Season != "" && ok {
+				specialFor = fmt.Sprintf("season %d", sn)
+			}
+		}
+	case file.Season > 0 && e.Season != "":
 		sn, seasonEps, ok := parseSeason(e.Season)
 		if ok && sn != file.Season {
 			return fmt.Sprintf("made for season %d", sn), false, nil, nil
 		}
-		eps := parseEpisodes(e.Episodes)
-		for n := range seasonEps {
-			eps[n] = true
-		}
-		if len(eps) > 0 {
-			if file.Episode > 0 && !eps[file.Episode] {
-				return "made for other episodes", false, nil, nil
-			}
-			episodeRank = 1 // episode-specific beats season-wide
+		var why string
+		if episodeRank, why = episodeFit(e, seasonEps, file.Episode); why != "" {
+			return why, false, nil, nil
 		}
 	}
 
@@ -403,6 +417,9 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	// holds, most specific first
 	switch {
 	case approved:
+	case special:
+		hold = &Hold{Kind: HoldSpecial,
+			Text: fmt.Sprintf("Season 0 special, and this BEQ is for %s, not made for specials: use it for this special?", specialFor)}
 	case cutForPlain:
 		hold = &Hold{
 			Kind: HoldCutForPlain, RelabelTo: "",
@@ -492,6 +509,21 @@ func threadConfirms(d *Decisions, e *Entry, fileCut map[string]bool) bool {
 // seasonField reads the catalogue's season field: "1", "02", "02E01", "1E1, 3-5", "01E03-E05", "S01E02",
 // "2 -- Episodes 1-3"
 var seasonField = regexp.MustCompile(`(?i)^\s*s?(\d+)\s*(?:(?:e|--\s*episodes?)\s*(.+?))?\s*$`)
+
+// episodeFit: 1 when the BEQ lists episodes and this is one of them (episode-specific beats season-wide), or why not
+func episodeFit(e *Entry, seasonEps map[int]bool, episode int) (int, string) {
+	eps := parseEpisodes(e.Episodes)
+	for n := range seasonEps {
+		eps[n] = true
+	}
+	if len(eps) == 0 {
+		return 0, ""
+	}
+	if episode > 0 && !eps[episode] {
+		return 0, "made for other episodes"
+	}
+	return 1, ""
+}
 
 func parseSeason(s string) (season int, eps map[int]bool, ok bool) {
 	m := seasonField.FindStringSubmatch(s)

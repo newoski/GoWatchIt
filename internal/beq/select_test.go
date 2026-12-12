@@ -566,3 +566,62 @@ func TestResolutionLabelAndCurveSafeguard(t *testing.T) {
 		t.Fatalf("Blu-ray file: %s %v", r.Status, r.Chosen)
 	}
 }
+
+// Season 0 specials (Owen's Band of Brothers S00E03/S00E99 documentaries, The Pacific S00E99): only a BEQ made for
+// season 0 loads on its own; a BEQ for the whole series or all of another season waits for review; a BEQ for
+// particular episodes of another season never applies
+func TestSeasonZeroSpecials(t *testing.T) {
+	series := Entry{ID: "bob-aron", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, ContentType: "TV", Digest: "a"}
+	s1 := Entry{ID: "bob-mobe-e3", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "1", Episodes: "3", ContentType: "TV", Digest: "b"}
+	s0 := Entry{ID: "bob-s0", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "0", ContentType: "TV", Digest: "c"}
+	s0e99 := Entry{ID: "bob-s0e99", Author: "t1g8rsfan", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "00E99", ContentType: "TV", Digest: "d"}
+	special := File{Codec: "DTS-HD MA 5.1", Languages: english(), Season: 0, Episode: 3, Special: true}
+
+	r := Select(special, []Entry{series, s1}, defaultSettings(), nil)
+	if r.Status != StatusHeld || r.Held == nil || r.Held.Entry.ID != "bob-aron" || r.Held.Hold.Kind != HoldSpecial {
+		t.Fatalf("series BEQ on a special: %s %+v", r.Status, r.Held)
+	}
+	for _, c := range r.Candidates {
+		if c.Entry.ID == "bob-mobe-e3" && (c.OK || !strings.Contains(c.Reason, "season 0 special")) {
+			t.Fatalf("season 1 episode BEQ offered for a special: %+v", c)
+		}
+	}
+	if r := Select(special, []Entry{s1}, defaultSettings(), nil); r.Status != StatusNoMatch {
+		t.Fatalf("only another season's episode BEQ: %s", r.Status)
+	}
+	// Owen's real case: aron7awol's Band of Brothers BEQ is for all of season 1: offered for review, not loaded
+	s1all := Entry{ID: "bob-aron-s1", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "1", ContentType: "TV", Digest: "e"}
+	r = Select(special, []Entry{s1all, s1}, defaultSettings(), nil)
+	if r.Status != StatusHeld || r.Held == nil || r.Held.Entry.ID != "bob-aron-s1" || r.Held.Hold.Kind != HoldSpecial || !strings.Contains(r.Held.Hold.Text, "season 1") {
+		t.Fatalf("season-1-wide BEQ on a special: %s %+v", r.Status, r.Held)
+	}
+	if r := Select(special, []Entry{series, s1, s0}, defaultSettings(), nil); r.Status != StatusLoads || r.Chosen.ID != "bob-s0" {
+		t.Fatalf("season 0 BEQ should load: %s %v", r.Status, r.Chosen)
+	}
+	// a season 0 BEQ for episode 99 doesn't fit S00E03; it does fit S00E99 and beats a season-0-wide one
+	if r := Select(special, []Entry{s0e99}, defaultSettings(), nil); r.Status != StatusNoMatch {
+		t.Fatalf("S00E99 BEQ on S00E03: %s", r.Status)
+	}
+	e99 := special
+	e99.Episode = 99
+	if r := Select(e99, []Entry{s0, s0e99}, defaultSettings(), nil); r.Status != StatusLoads || r.Chosen.ID != "bob-s0e99" {
+		t.Fatalf("S00E99: %s %v", r.Status, r.Chosen)
+	}
+	// an approval of the series BEQ (e.g. from a tie) is honoured
+	d := &Decisions{ByEntry: map[string]Decision{"bob-aron": {Digest: "a", Approved: true}}}
+	if r := Select(special, []Entry{series}, defaultSettings(), d); r.Status != StatusLoads {
+		t.Fatalf("approved: %s", r.Status)
+	}
+	// a blocked special (this file only) doesn't load
+	if r := Select(special, []Entry{series}, defaultSettings(), &Decisions{TitleBlocks: map[string]string{"bob-aron": "a"}}); r.Status == StatusLoads {
+		t.Fatalf("blocked special loaded")
+	}
+	// regular episodes are unchanged: the series BEQ still loads for S01E01 with no review
+	if r := Select(File{Codec: "DTS-HD MA 5.1", Languages: english(), Season: 1, Episode: 1}, []Entry{series}, defaultSettings(), nil); r.Status != StatusLoads {
+		t.Fatalf("regular episode: %s", r.Status)
+	}
+	// unknown season (0, not a special) is unchanged too
+	if r := Select(File{Codec: "DTS-HD MA 5.1", Languages: english()}, []Entry{series}, defaultSettings(), nil); r.Status != StatusLoads {
+		t.Fatalf("unknown season: %s", r.Status)
+	}
+}

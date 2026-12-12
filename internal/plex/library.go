@@ -291,6 +291,9 @@ func EpisodeFromFileName(path string) (show string, season, episode int, ok bool
 	return EpisodeFromFileNameWith(path, pats)
 }
 
+// explicitSpecial: a season 0 written out in a file name ("S00E03", "s0e3"), i.e. a special
+var explicitSpecial = regexp.MustCompile(`(?i)(^|[^a-z0-9])s0+[ ._-]?e\d`)
+
 // EpisodeFromFileNameWith returns show, season and episode using the given patterns (named groups show, season,
 // episode); the first that matches wins
 func EpisodeFromFileNameWith(path string, pats []*regexp.Regexp) (show string, season, episode int, ok bool) {
@@ -318,7 +321,8 @@ func EpisodeFromFileNameWith(path string, pats []*regexp.Regexp) (show string, s
 		season, _ = strconv.Atoi(sn)
 		episode, _ = strconv.Atoi(en)
 		show = CleanShowName(get("show"))
-		if season == 0 || episode == 0 {
+		// season 0 only when written out ("S00E03", a special), never from "Show.001.Title" or a missing season
+		if episode == 0 || (season == 0 && !explicitSpecial.MatchString(m[0])) {
 			continue
 		}
 		if show == "" {

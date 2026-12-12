@@ -284,8 +284,8 @@ func (s *Store) Decisions(titleKey string, threadCuts map[string][]string) (*beq
 			return nil, err
 		}
 		d.TitleBlocks = map[string]string{}
-		rows, err := s.db.Query(`SELECT entry_id,digest FROM beq_queue WHERE title_key=? AND status='blocked' AND kind IN (?,?)`,
-			titleKey, string(beq.HoldBlankEdition), string(beq.HoldCutForPlain))
+		rows, err := s.db.Query(`SELECT entry_id,digest FROM beq_queue WHERE title_key=? AND status='blocked' AND kind IN (?,?,?)`,
+			titleKey, string(beq.HoldBlankEdition), string(beq.HoldCutForPlain), string(beq.HoldSpecial))
 		if err != nil {
 			return nil, err
 		}
@@ -309,7 +309,7 @@ func (s *Store) Decisions(titleKey string, threadCuts map[string][]string) (*beq
 // TitleScoped reports whether a hold kind is about one file (its cut), so approving or blocking it applies to
 // that title only
 func TitleScoped(kind string) bool {
-	return kind == string(beq.HoldBlankEdition) || kind == string(beq.HoldCutForPlain)
+	return kind == string(beq.HoldBlankEdition) || kind == string(beq.HoldCutForPlain) || kind == string(beq.HoldSpecial)
 }
 
 // SetItemStatus sets the status of one queue item (one entry version for one title)

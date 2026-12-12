@@ -695,3 +695,35 @@ func TestKodiBackstopResumeAndStop(t *testing.T) {
 		t.Fatalf("late resume after stop loaded %s", last)
 	}
 }
+
+// season 0 specials: Plex's season 0 and an S00Exx file name mark a special; a missing season does not
+func TestClassifySpecials(t *testing.T) {
+	mk := func(typ, title, gp, pi, idx, file string) *models.MediaContainer {
+		mc := &models.MediaContainer{}
+		mc.Video.Type, mc.Video.Title, mc.Video.GrandparentTitle = typ, title, gp
+		mc.Video.ParentIndex, mc.Video.Index = pi, idx
+		mc.Video.Media.Part.File = file
+		return mc
+	}
+	cases := []struct {
+		name    string
+		mc      *models.MediaContainer
+		cfg     models.EZBEQConfig
+		special bool
+		se, ep  int
+	}{
+		{"plex tv library S00E03", mk("episode", "Episode 3", "Band of Brothers", "0", "3", "/tv/Band of Brothers/Specials/Band.of.Brothers.S00E03.We.Stand.Alone.Together.mkv"), models.EZBEQConfig{}, true, 0, 3},
+		{"plex tv library S01E03", mk("episode", "Episode 3", "Band of Brothers", "1", "3", "/tv/Band of Brothers/Season 1/Band.of.Brothers.S01E03.Carentan.mkv"), models.EZBEQConfig{}, false, 1, 3},
+		{"plex tv library, no season", mk("episode", "Pilot", "Some Show", "", "1", "/tv/Some Show/x.mkv"), models.EZBEQConfig{}, false, 0, 1},
+		{"tv folder S00E99 name", mk("movie", "He Has Seen War", "", "", "", "/media/TV/The Pacific/The.Pacific.S00E99.He.Has.Seen.War.mkv"), models.EZBEQConfig{MediaFolders: "/media/tv = tv"}, true, 0, 99},
+		{"mixed folder S00E02 name", mk("movie", "Behind the Scenes", "", "", "", "/m/Band.of.Brothers.S00E02.Behind.the.Scenes.mkv"), models.EZBEQConfig{}, true, 0, 2},
+		{"tv folder, no numbers", mk("movie", "Glorious Purpose", "", "", "", "/media/TV/Loki/Loki - Glorious Purpose.mkv"), models.EZBEQConfig{MediaFolders: "/media/tv = tv"}, false, 0, 0},
+	}
+	for _, c := range cases {
+		s := Subject{Title: c.mc.Video.Title}
+		classify(&s, c.mc, c.cfg, slog.Default())
+		if s.Kind != KindEpisode || s.File.Special != c.special || s.File.Season != c.se || s.File.Episode != c.ep {
+			t.Errorf("%s: kind %s special %v S%dE%d", c.name, s.Kind, s.File.Special, s.File.Season, s.File.Episode)
+		}
+	}
+}

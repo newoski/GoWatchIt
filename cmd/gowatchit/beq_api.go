@@ -197,6 +197,15 @@ func beqApprove(c *gin.Context) {
 		if err = st.Decide(entry, true, entry.Label()); err == nil {
 			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 		}
+	case beq.HoldSpecial:
+		// for this special only: a pin on its file (the BEQ stays held for the show's other specials)
+		err = st.SetOverride(beqstore.OverrideRow{
+			TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
+			Digest: it.Digest, Title: it.Title, Label: it.Label,
+		})
+		if err == nil {
+			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
+		}
 	case beq.HoldPinUpdated:
 		err = st.SetOverride(beqstore.OverrideRow{
 			TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
@@ -262,6 +271,10 @@ func beqUndo(c *gin.Context) {
 		return
 	}
 	switch {
+	case beq.HoldKind(it.Kind) == beq.HoldSpecial:
+		if it.Status == "approved" {
+			err = st.SetOverride(beqstore.OverrideRow{TitleKey: it.TitleKey, Mode: string(beq.OverrideAuto)})
+		}
 	case beqstore.TitleScoped(it.Kind):
 		if it.Status == "approved" {
 			err = st.DeleteFixFor(it.EntryID, string(beq.FixAlsoCut), it.RelabelTo)
