@@ -227,7 +227,6 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 	return Result{Status: StatusLoads, Chosen: &chosen, Why: winWhy(best, ok), Candidates: cands}
 }
 
-// tieDecision: the user may already have picked one of the tied BEQs (an approval of a tie hold)
 // curveSafeguard: a blank BEQ won on author order over one labelled for the file's resolution (UHD on a 4K file)
 // that got just as far; if their curves differ by more than curveGapLimit, the UHD disc may have a different mix,
 // so the pair is held as a pick-one in the review queue (once picked, the pick loads)
@@ -272,6 +271,7 @@ func resWord(e Entry) string {
 	return "UHD"
 }
 
+// tieDecision: the user may already have picked one of the tied BEQs (an approval of a tie hold)
 func tieDecision(best *Candidate, ok []*Candidate, d *Decisions) (*Candidate, bool) {
 	for _, c := range ok {
 		if !equal(c.Rank, best.Rank) {

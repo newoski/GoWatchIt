@@ -306,13 +306,13 @@ export default function BeqMatches() {
                                     </tr>
                                     {(openShows.has(r.show) || searching) && r.seasons.map(([n, eps]) => {
                                         const key = r.show + '|' + n;
-                                        const open = openSeasons.has(key) || searching;
+                                        const seasonOpen = openSeasons.has(key) || searching;
                                         return (
                                             <Fragment key={key}>
                                                 <tr className="border-t border-border">
                                                     <td className="p-2 pl-8" colSpan={2}>
                                                         <button className="text-left hover:underline" onClick={() => toggle(openSeasons, setOpenSeasons, key)}>
-                                                            {open ? '▾' : '▸'} {n ? `Season ${n}` : 'Season unknown'}
+                                                            {seasonOpen ? '▾' : '▸'} {n ? `Season ${n}` : 'Specials / no season'}
                                                         </button>
                                                         <span className="text-xs text-muted-foreground"> · {eps.length} episode{eps.length === 1 ? '' : 's'}</span>
                                                     </td>
@@ -322,7 +322,7 @@ export default function BeqMatches() {
                                                         </div>
                                                     </td>
                                                 </tr>
-                                                {open && eps.map(m => titleRows(m, true))}
+                                                {seasonOpen && eps.map(m => titleRows(m, true))}
                                             </Fragment>
                                         );
                                     })}

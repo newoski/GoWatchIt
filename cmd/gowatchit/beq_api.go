@@ -114,10 +114,10 @@ func beqRecheck(c *gin.Context) {
 	c.JSON(http.StatusOK, v)
 }
 
-// recheckQuietly refreshes a title's match after a decision; failures only get logged
 // runRecheck starts the background re-check (a variable so tests can run without background work)
 var runRecheck = func(f func()) { go f() }
 
+// recheckQuietly refreshes a title's match after a decision; failures only get logged
 func recheckQuietly(titleKey string) {
 	if !strings.HasPrefix(titleKey, "plex:") {
 		return
