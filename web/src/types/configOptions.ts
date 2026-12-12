@@ -111,6 +111,14 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 section: 'ezbeq'
             },
             {
+                key: 'kodibackstop',
+                label: 'Kodi Backstop for Missed Plex Events',
+                description: 'Plex sometimes doesn\'t send a resume or a stop. While a movie plays, GoWatchIt also watches Kodi: if Kodi plays again after a pause, or stops, and Plex says nothing for 2 checks, GoWatchIt reloads or unloads the BEQ itself.',
+                type: 'checkbox',
+                defaultValue: true,
+                section: 'ezbeq'
+            },
+            {
                 key: 'kodiurl',
                 label: 'Kodi Address',
                 description: 'Kodi\'s web server (Settings > Services > Control). Blank = the Plex player\'s address, port 8080.',

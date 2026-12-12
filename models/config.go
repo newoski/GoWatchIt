@@ -50,11 +50,13 @@ type EZBEQConfig struct {
 	// codec detection: Plex's technical fields (off = GoWatchIt's original display-name logic)
 	ExactCodecDetection bool `json:"exactcodecdetection" db:"exact_codec_detection" default:"1"`
 	// ask Kodi which audio track is playing (PlexKodiConnect), and follow track switches while playing
-	KodiTrackLookup    bool   `json:"koditracklookup" db:"kodi_track_lookup" default:"1"`
-	KodiFollowSwitches bool   `json:"kodifollowswitches" db:"kodi_follow_switches" default:"1"`
-	KodiURL            string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
-	KodiUser           string `json:"kodiuser" db:"kodi_user" default:"''"`
-	KodiPassword       string `json:"kodipassword" db:"kodi_password" default:"''"`
+	KodiTrackLookup    bool `json:"koditracklookup" db:"kodi_track_lookup" default:"1"`
+	KodiFollowSwitches bool `json:"kodifollowswitches" db:"kodi_follow_switches" default:"1"`
+	// backstop for webhooks Plex doesn't send: Kodi playing again after a pause reloads, Kodi stopping unloads
+	KodiBackstop bool   `json:"kodibackstop" db:"kodi_backstop" default:"1"`
+	KodiURL      string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
+	KodiUser     string `json:"kodiuser" db:"kodi_user" default:"''"`
+	KodiPassword string `json:"kodipassword" db:"kodi_password" default:"''"`
 	// Kodi timing (0 = built-in default): port when the address has none, seconds between checks, checks a
 	// switch must hold for, seconds to wait for an answer
 	KodiPort           string `json:"kodiport" db:"kodi_port" default:"''"`

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/events"
 	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
@@ -30,7 +31,9 @@ func processWebhook(ctx context.Context, eventChan chan models.Event, c *gin.Con
 		return
 	}
 	// ignored webhooks are not queued; duplicates are dropped; a waiting event is only dropped when the queue is full
-	enqueueEvent(log, eventChan, event)
+	if enqueueEvent(log, eventChan, event) == "queued" {
+		beqflow.WebhookArrived(event.Action) // the Kodi backstop stands down at once (see beqflow)
+	}
 
 	c.JSON(200, gin.H{"message": "Webhook decoded successfully"})
 }

@@ -632,3 +632,66 @@ func TestCheckOneUsesPlexYear(t *testing.T) {
 		t.Fatal("match not recorded")
 	}
 }
+
+// Plex sent no resume after a pause, then no stop (Owen's Apocalypse Now run): the Kodi backstop reloads on Kodi's
+// track when Kodi plays again, and unloads when Kodi stops; with the backstop off, a pause ends the watch as before
+func TestKodiBackstopResumeAndStop(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{
+		{ID: "aron", Title: "Black Panther: Wakanda Forever", Year: 2022, Author: "aron7awol", AudioTypes: []string{"Atmos"}, TMDB: "505642", Digest: "a"},
+	})
+	k := newFakeKodi(t, 1, 2)
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiBackstop = true })
+	px := newFakePlex(t, plexItem{
+		key: "12339", title: "Black Panther: Wakanda Forever", tmdb: "505642", res: "4k",
+		file: "/Tower/Movies/Black Panther Wakanda Forever (2022) Remux 2160p HDR AC3 2.0.mkv", tracks: []string{stereo, atmos},
+	})
+	pc := fakePlexClient(t, px)
+	defer StopWatching()
+	if err := play(t, pc, ez, ha, "12339", "505642", 2022); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("after play: %s", last)
+	}
+	// pause webhook: unloaded, and the watch carries on (paused)
+	Paused()
+	bc := ez.client(t)
+	if err := bc.UnloadBeqProfile(bc.NewRequest(context.Background(), false, 2022, models.MediaTypeMovie, models.EditionNone, "505642", "")); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("after pause: %s", last)
+	}
+	// Kodi plays again on the Atmos track, no resume webhook: the backstop reloads (driven directly, as the
+	// watcher's polls are tested in the kodi package)
+	onKodiResume(1)
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("after Kodi resumed: %s", last)
+	}
+	st := beqstore.Get()
+	if ms, _ := st.Matches(); len(ms) == 0 || !strings.Contains(string(ms[0]), `"source":"kodi resume"`) {
+		t.Fatalf("resume not recorded as a Kodi resume")
+	}
+	// Kodi stops, no stop webhook: unloaded, notified, and nothing left to act on
+	// a stop backstop from an older watch while this title plays: nothing happens
+	onKodiStop(&playState{})
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("a stale watch's stop unloaded the playing title: %s", last)
+	}
+	reapply(&playState{}, 0, false)
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("a stale watch's switch changed the playing title: %s", last)
+	}
+	onKodiStop(nil)
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("after Kodi stopped: %s", last)
+	}
+	if m := ha.messages(); !strings.Contains(m[len(m)-1], "Kodi stopped") {
+		t.Fatalf("notifications %v", m)
+	}
+	onKodiResume(1) // a late callback after the stop: nothing playing any more, nothing loads
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("late resume after stop loaded %s", last)
+	}
+}

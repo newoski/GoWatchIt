@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -71,6 +72,7 @@ type Playing struct {
 	File    string
 	Current AudioStream
 	Streams []AudioStream
+	Speed   float64 // 0 = paused
 }
 
 // ErrNothingPlaying when Kodi has no active video player
@@ -137,8 +139,9 @@ func (c *Client) NowPlaying(ctx context.Context) (Playing, error) {
 	var props struct {
 		Current AudioStream   `json:"currentaudiostream"`
 		Streams []AudioStream `json:"audiostreams"`
+		Speed   float64       `json:"speed"`
 	}
-	if err := c.call(ctx, "Player.GetProperties", map[string]any{"playerid": id, "properties": []string{"currentaudiostream", "audiostreams"}}, &props); err != nil {
+	if err := c.call(ctx, "Player.GetProperties", map[string]any{"playerid": id, "properties": []string{"currentaudiostream", "audiostreams", "speed"}}, &props); err != nil {
 		return Playing{}, err
 	}
 	var item struct {
@@ -147,42 +150,75 @@ func (c *Client) NowPlaying(ctx context.Context) (Playing, error) {
 		} `json:"item"`
 	}
 	_ = c.call(ctx, "Player.GetItem", map[string]any{"playerid": id, "properties": []string{"file"}}, &item)
-	return Playing{File: item.Item.File, Current: props.Current, Streams: props.Streams}, nil
+	return Playing{File: item.Item.File, Current: props.Current, Streams: props.Streams, Speed: props.Speed}, nil
 }
 
 // startupPolls: how long a watch waits for Kodi to start playing before giving up
 const startupPolls = 6
 
-// Watcher follows track switches: it polls Kodi and calls onSwitch once a new track has held for `confirm`
-// polls in a row. A failed poll changes nothing (Kodi not answering means: leave the BEQ alone).
+// Watcher follows a playing title in Kodi. It reports track switches (a new track that holds for `confirm` polls
+// in a row) and, as a backstop for webhooks Plex doesn't send, a resume after a pause and a stop. A failed poll
+// changes nothing (Kodi not answering means: leave the BEQ alone).
 type Watcher struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
+	paused atomic.Bool
 }
 
-// Start begins watching from the given track index, replacing any watch already running. The watch ends when
-// Kodi stops playing or starts playing a different file than the one playing at the first answer.
-//
-// tracks is the number of audio tracks Plex lists for the file (0 = don't check): an answer with a different
-// number of tracks can't be mapped to Plex's and is ignored. Kodi saying nothing is playing ends the watch once
-// it has seen the file playing, or after startupPolls polls (playback that never started).
+// WatchOptions for StartWith
+type WatchOptions struct {
+	Start          int           // Kodi's track index when the watch starts (-1 = not known yet)
+	Tracks         int           // audio tracks Plex lists (0 = don't check); switches are ignored when Kodi's differ
+	Every          time.Duration // time between polls
+	Confirm        int           // polls a new track must hold before OnSwitch
+	FollowSwitches bool
+	OnSwitch       func(index int)
+	// OnResume: Kodi has been playing again for backstopPolls polls after a pause (SetPaused) and no resume
+	// webhook has replaced this watch. index is Kodi's track, or -1 if it can't be mapped to Plex's.
+	OnResume func(index int)
+	// OnStop: Kodi has reported nothing playing for backstopPolls polls in a row after playing, and no stop
+	// webhook has ended this watch. The watch ends after it.
+	OnStop func()
+}
+
+// backstopPolls and backstopWait: a resume or stop must hold for this many polls in a row and this long before the
+// backstop acts; Plex's webhook normally arrives within a second or two and ends this watch first
+const backstopPolls = 2
+
+var backstopWait = 6 * time.Second
+
+// Start begins watching track switches from the given track index (see StartWith)
 func (w *Watcher) Start(c *Client, start, tracks int, every time.Duration, confirm int, onSwitch func(index int)) {
-	if every <= 0 {
-		every = 5 * time.Second
+	w.StartWith(c, WatchOptions{Start: start, Tracks: tracks, Every: every, Confirm: confirm, FollowSwitches: true, OnSwitch: onSwitch})
+}
+
+// SetPaused marks the title as paused by Plex's pause webhook: track switches aren't followed while paused, and
+// Kodi playing again without a resume webhook calls OnResume
+func (w *Watcher) SetPaused(p bool) { w.paused.Store(p) }
+
+// StartWith begins a watch, replacing any watch already running. The watch ends when Kodi stops playing or starts
+// playing a different file than the one playing at the first answer. Kodi saying nothing is playing ends the watch
+// once it has seen the file playing (after OnStop), or after startupPolls polls (playback that never started).
+func (w *Watcher) StartWith(c *Client, o WatchOptions) {
+	if o.Every <= 0 {
+		o.Every = 5 * time.Second
 	}
-	if confirm < 1 {
-		confirm = 1
+	if o.Confirm < 1 {
+		o.Confirm = 1
 	}
 	w.Stop()
+	w.paused.Store(false)
 	ctx, cancel := context.WithCancel(context.Background())
 	w.mu.Lock()
 	w.cancel = cancel
 	w.mu.Unlock()
 	go func() {
-		current, candidate, seen := start, -1, 0
+		current, candidate, seen := o.Start, -1, 0
 		file := ""
-		playing, polls := false, 0
-		t := time.NewTicker(every)
+		playing, polls, gone, back := false, 0, 0, 0
+		var goneSince, backSince time.Time
+		held := func(n int, since time.Time) bool { return n >= backstopPolls && time.Since(since) >= backstopWait }
+		t := time.NewTicker(o.Every)
 		defer t.Stop()
 		for {
 			select {
@@ -190,27 +226,64 @@ func (w *Watcher) Start(c *Client, start, tracks int, every time.Duration, confi
 				return
 			case <-t.C:
 			}
-			pctx, pcancel := context.WithTimeout(ctx, every)
+			pctx, pcancel := context.WithTimeout(ctx, o.Every)
 			p, err := c.NowPlaying(pctx)
 			pcancel()
 			polls++
 			if errors.Is(err, ErrNothingPlaying) {
-				if playing || polls >= startupPolls {
-					return
+				if !playing {
+					if polls >= startupPolls {
+						return
+					}
+					continue
 				}
-				continue
+				if gone++; gone == 1 {
+					goneSince = time.Now()
+				}
+				if o.OnStop != nil && !held(gone, goneSince) {
+					continue
+				}
+				if o.OnStop != nil && ctx.Err() == nil {
+					o.OnStop()
+				}
+				return
 			}
 			if err != nil {
 				continue
 			}
+			gone = 0
 			playing = true
-			if tracks > 0 && len(p.Streams) > 0 && len(p.Streams) != tracks {
-				continue // Kodi's track list doesn't line up with Plex's: can't tell which track this is
-			}
 			if file == "" {
 				file = p.File
 			} else if p.File != "" && p.File != file {
 				return // a different title is playing now; its own play event starts a new watch
+			}
+			lined := o.Tracks <= 0 || len(p.Streams) == 0 || len(p.Streams) == o.Tracks
+			if w.paused.Load() {
+				if p.Speed == 0 {
+					back = 0
+					continue
+				}
+				if back++; back == 1 {
+					backSince = time.Now()
+				}
+				if !held(back, backSince) {
+					continue
+				}
+				back = 0
+				w.paused.Store(false)
+				idx := -1
+				if lined {
+					idx = p.Current.Index
+					current, candidate, seen = idx, -1, 0
+				}
+				if o.OnResume != nil && ctx.Err() == nil {
+					o.OnResume(idx)
+				}
+				continue
+			}
+			if !o.FollowSwitches || o.OnSwitch == nil || !lined {
+				continue // not following switches, or Kodi's track list doesn't line up with Plex's
 			}
 			idx := p.Current.Index
 			switch {
@@ -221,10 +294,10 @@ func (w *Watcher) Start(c *Client, start, tracks int, every time.Duration, confi
 			default:
 				candidate, seen = idx, 1
 			}
-			if candidate >= 0 && seen >= confirm {
+			if candidate >= 0 && seen >= o.Confirm {
 				current, candidate, seen = idx, -1, 0
 				if ctx.Err() == nil {
-					onSwitch(idx)
+					o.OnSwitch(idx)
 				}
 			}
 		}

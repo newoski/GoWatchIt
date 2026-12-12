@@ -204,7 +204,7 @@ func eventRouter(ctx context.Context, event *models.Event, wg *sync.WaitGroup, c
 			log.Error("Error handling play event", slog.Any("error", err))
 		}
 	case models.ActionPause:
-		beqflow.StopWatching()
+		beqflow.Paused()
 		err := mediaplayer.HandlePause(ctx, event, wg, beqClient, homeAssistantClient, searchRequest)
 		if err != nil {
 			log.Error("Error handling pause event", slog.Any("error", err))

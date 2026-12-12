@@ -51,7 +51,8 @@ type Subject struct {
 	FileName  string   `json:"fileName"`
 	Path      string   `json:"path"` // the file's full path, as Plex has it
 	kodiIndex int
-	kodi      *kodi.Client
+	kodi      *kodi.Client // Kodi's track maps to Plex's: switches can be followed
+	kodiWatch *kodi.Client // Kodi answered for this file: watch it for a missed resume/stop
 }
 
 // MatchView is what the "Current matches" page shows for a title
@@ -113,6 +114,7 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 				if found {
 					s.kodiIndex, s.kodi = track.Position, kc
 				}
+				s.kodiWatch = kc
 				log.Info("Kodi isn't playing yet, using Plex's stored track and watching Kodi")
 			case err != nil:
 				s.TrackFrom = "plex (kodi did not answer)"
@@ -123,13 +125,14 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 					slog.String("plex_file", v.Media.Part.File))
 			case p.Current.Index < 0 || p.Current.Index >= len(tracks) || (len(p.Streams) > 0 && len(p.Streams) != len(tracks)):
 				s.TrackFrom = "plex (kodi's tracks don't line up with plex's)"
+				s.kodiWatch = kc
 				log.Warn("Kodi's audio tracks don't match Plex's, using Plex's stored track",
 					slog.Int("kodi_index", p.Current.Index), slog.Int("kodi_tracks", len(p.Streams)), slog.Int("plex_tracks", len(tracks)))
 			default:
 				track, found = tracks[p.Current.Index], true
 				s.TrackFrom = "kodi"
 				s.kodiIndex = p.Current.Index
-				s.kodi = kc
+				s.kodi, s.kodiWatch = kc, kc
 				log.Info("Kodi reports the playing track", slog.Int("index", p.Current.Index), slog.String("kodi_codec", p.Current.Codec))
 			}
 		}
@@ -634,8 +637,31 @@ type playState struct {
 	req     models.BeqSearchRequest
 }
 
-// StopWatching ends the track-switch watch (pause, stop, a new title)
+// StopWatching ends the watch on Kodi (stop, a new title)
 func StopWatching() { watcher.Stop() }
+
+// WebhookArrived tells the Kodi watch about a play/resume/pause/stop webhook the moment it arrives, before it is
+// handled (that takes Plex lookups), so the backstop never acts on something Plex did report
+func WebhookArrived(a models.Action) {
+	switch a {
+	case models.ActionPlay, models.ActionResume:
+		watcher.SetPaused(false)
+	case models.ActionPause:
+		Paused()
+	case models.ActionStop:
+		watcher.Stop()
+	}
+}
+
+// Paused: Plex's pause webhook arrived. With the Kodi backstop on, the watch carries on so that Kodi playing again
+// without a resume webhook still reloads the BEQ; otherwise it ends, as before.
+func Paused() {
+	if config.GetEZBeqConfig().KodiBackstop {
+		watcher.SetPaused(true)
+		return
+	}
+	watcher.Stop()
+}
 
 // Play selects and loads the BEQ for a starting (or resuming) title
 func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClient *ezbeq.BeqClient, ha *homeassistant.HomeAssistantClient, req *models.BeqSearchRequest) error {
@@ -680,12 +706,21 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	err = apply(ctx, s, beqClient, ha, req, cfg, "playback")
 
 	playMu.Lock()
-	lastPlay = &playState{subject: s, mc: mc, req: *req}
+	ps := &playState{subject: s, mc: mc, req: *req}
+	lastPlay = ps
 	playMu.Unlock()
 
-	if cfg.KodiFollowSwitches && s.kodi != nil && s.kodiIndex >= 0 {
+	follow := cfg.KodiFollowSwitches && s.kodi != nil && s.kodiIndex >= 0
+	if s.kodiWatch != nil && (follow || cfg.KodiBackstop) {
 		every, confirm := kodiPoll(cfg)
-		watcher.Start(s.kodi, s.kodiIndex, len(plex.AudioTracks(&mc)), every, confirm, func(idx int) { onTrackSwitch(idx) })
+		o := kodi.WatchOptions{Start: s.kodiIndex, Tracks: len(plex.AudioTracks(&mc)), Every: every, Confirm: confirm,
+			FollowSwitches: follow, OnSwitch: func(idx int) { reapply(ps, idx, false) }}
+		if cfg.KodiBackstop {
+			// each callback acts only for the playback that started this watch, never a newer one
+			o.OnResume = func(idx int) { reapply(ps, idx, true) }
+			o.OnStop = func() { onKodiStop(ps) }
+		}
+		watcher.StartWith(s.kodiWatch, o)
 	}
 	return err
 }
@@ -768,22 +803,45 @@ func unload(log *slog.Logger, c *ezbeq.BeqClient, req *models.BeqSearchRequest) 
 
 // onTrackSwitch re-runs the selection for the new track of the title that is playing
 func onTrackSwitch(idx int) {
+	reapply(nil, idx, false)
+}
+
+// onKodiResume: Kodi is playing again after a pause and Plex sent no resume webhook; choose and load the BEQ again
+// for the track Kodi is on (idx -1: Kodi's tracks don't map to Plex's, keep the track chosen at play)
+func onKodiResume(idx int) {
+	reapply(nil, idx, true)
+}
+
+// reapply chooses the BEQ again for a track switch or a resume Plex didn't report. want: the playback the watch
+// was started for (nil = whatever is playing); a newer title playing by now is left alone.
+func reapply(want *playState, idx int, resumed bool) {
 	log := logger.GetLogger()
 	playMu.Lock()
 	p := lastPlay
 	playMu.Unlock()
-	if p == nil {
+	if p == nil || (want != nil && p != want) {
 		return
 	}
 	cfg := config.GetEZBeqConfig()
 	tracks := plex.AudioTracks(&p.mc)
-	if idx < 0 || idx >= len(tracks) {
+	s := p.subject
+	source := "track switch"
+	switch {
+	case idx >= 0 && idx < len(tracks):
+		describeTrack(&s, tracks[idx], true, cfg, context.Background())
+		s.TrackFrom = "kodi (switched)"
+		if resumed {
+			s.TrackFrom = "kodi (resumed)"
+		}
+	case !resumed:
 		return
 	}
-	s := p.subject
-	describeTrack(&s, tracks[idx], true, cfg, context.Background())
-	s.TrackFrom = "kodi (switched)"
-	log.Info("Audio track switched in Kodi, choosing the BEQ again", slog.String("title", s.Title), slog.String("track", s.Track))
+	if resumed {
+		source = "kodi resume"
+		log.Warn("Kodi is playing again but Plex sent no resume: choosing the BEQ again", slog.String("title", s.Title), slog.String("track", s.Track))
+	} else {
+		log.Info("Audio track switched in Kodi, choosing the BEQ again", slog.String("title", s.Title), slog.String("track", s.Track))
+	}
 	beqClient, err := ezbeq.NewClient()
 	if err != nil {
 		log.Error("ezBEQ client", slog.Any("error", err))
@@ -799,14 +857,43 @@ func onTrackSwitch(idx int) {
 		return // a new title started while this switch was being handled
 	}
 	req := p.req
-	if err := apply(context.Background(), s, beqClient, ha, &req, cfg, "track switch"); err != nil {
-		log.Error("BEQ after track switch", slog.Any("error", err))
+	if err := apply(context.Background(), s, beqClient, ha, &req, cfg, source); err != nil {
+		log.Error("BEQ after "+source, slog.Any("error", err))
 	}
 	playMu.Lock()
 	if lastPlay == p {
 		lastPlay.subject = s
 	}
 	playMu.Unlock()
+}
+
+// onKodiStop: Kodi has stopped playing and Plex sent no stop webhook; unload, as a stop would. want: the playback
+// the watch was started for (nil = whatever is playing); if a newer title is playing by now, nothing happens.
+func onKodiStop(want *playState) {
+	log := logger.GetLogger()
+	cfg := config.GetEZBeqConfig()
+	beqClient, err := ezbeq.NewClient()
+	if err != nil {
+		log.Error("ezBEQ client", slog.Any("error", err))
+		return
+	}
+	ha, _ := homeassistant.NewClient()
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	playMu.Lock()
+	p := lastPlay
+	if p == nil || (want != nil && p != want) {
+		playMu.Unlock()
+		return
+	}
+	lastPlay = nil
+	playMu.Unlock()
+	log.Warn("Kodi stopped but Plex sent no stop: unloading", slog.String("title", p.subject.Title))
+	if beqClient.IsProfileLoaded() {
+		req := p.req
+		unload(log, beqClient, &req)
+		notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · Kodi stopped", p.subject.Title, p.subject.Year))
+	}
 }
 
 func abs(x int) int {
