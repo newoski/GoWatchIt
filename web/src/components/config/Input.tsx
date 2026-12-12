@@ -4,7 +4,7 @@ import { AuthorOrderEditor, AuthorSetPicker, LanguagePicker, LibraryPicker, Medi
 interface ConfigInputProps {
     option: ConfigOption;
     value: any;
-    sectionValues?: Record<string, any>;
+    sectionValues?: Record<string, unknown>;
     onChange: (value: any) => void;
 }
 
@@ -26,7 +26,7 @@ export function ConfigInput({ option, value, sectionValues, onChange }: ConfigIn
         case 'language':
             return <LanguagePicker value={String(value ?? '')} onChange={onChange} />;
         case 'kodiAddress':
-            return <KodiAddressInput value={String(value ?? '')} onChange={onChange} placeholder={option.placeholder} others={sectionValues || {}} />;
+            return <KodiAddressInput value={String(value ?? '')} onChange={onChange} placeholder={option.placeholder} others={sectionValues ?? {}} />;
         case 'port':
             return <PortInput value={String(value ?? '')} onChange={onChange} placeholder={option.placeholder} />;
 

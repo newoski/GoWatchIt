@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { beqApi } from '../../types/beq';
 
 // Pickers for the BEQ settings: choices come from Plex (libraries, folders) and the BEQ catalogue (authors,
@@ -9,13 +9,13 @@ const box = 'rounded-md border border-border bg-background p-2 text-sm';
 const small = 'rounded-md border border-border bg-background px-2 py-1 text-sm';
 
 // one request per page load for each source
-const cache: Record<string, Promise<any>> = {};
+const cache: Record<string, Promise<unknown>> = {};
 function useSource<T>(path: string): { data: T | null; error: string } {
     const [data, setData] = useState<T | null>(null);
     const [error, setError] = useState('');
     useEffect(() => {
         if (!cache[path]) cache[path] = beqApi<T>(path);
-        cache[path].then(setData).catch(e => {
+        (cache[path] as Promise<T>).then(setData).catch(e => {
             delete cache[path];
             setError((e as Error).message);
         });
@@ -62,9 +62,16 @@ function joinFolders(rows: FolderRow[]): string {
 
 export function MediaFoldersEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const { data, error } = useSource<{ folders: string[]; scanned: number }>('/plex/folders');
-    const rows = useMemo(() => parseFolders(value), [value]);
-    const [typing, setTyping] = useState<Record<number, boolean>>({});
-    const set = (next: FolderRow[]) => onChange(joinFolders(next));
+    // rows live here (so a new, still empty row stays on screen); the saved value is the filled-in rows
+    const [rows, setRows] = useState<(FolderRow & { typing?: boolean })[]>(() => parseFolders(value));
+    useEffect(() => {
+        // only when the saved value changes from outside (page load, reset); our own edits already match it
+        setRows(current => joinFolders(current) === joinFolders(parseFolders(value)) ? current : parseFolders(value));
+    }, [value]);
+    const set = (next: (FolderRow & { typing?: boolean })[]) => {
+        setRows(next);
+        onChange(joinFolders(next));
+    };
     const folders = data?.folders || [];
     const used = new Set(rows.map(r => r.path.toLowerCase()));
 
@@ -73,7 +80,7 @@ export function MediaFoldersEditor({ value, onChange }: { value: string; onChang
             {rows.length === 0 && <div className="text-sm text-muted-foreground">No folders listed: every folder is "Movies and TV (decide per file)".</div>}
             {rows.map((r, i) => {
                 const known = folders.some(f => f.toLowerCase() === r.path.toLowerCase());
-                const freeText = typing[i] || (!!r.path && !known && !!data) || !!error;
+                const freeText = r.typing || (!!r.path && !known && !!data) || !!error;
                 return (
                     <div key={i} className="flex flex-wrap items-center gap-2">
                         {freeText ? (
@@ -81,10 +88,7 @@ export function MediaFoldersEditor({ value, onChange }: { value: string; onChang
                                 onChange={e => set(rows.map((x, j) => j === i ? { ...x, path: e.target.value } : x))} />
                         ) : (
                             <select className={`${small} flex-1 min-w-[280px]`} value={r.path}
-                                onChange={e => {
-                                    if (e.target.value === '__type') { setTyping({ ...typing, [i]: true }); return; }
-                                    set(rows.map((x, j) => j === i ? { ...x, path: e.target.value } : x));
-                                }}>
+                                onChange={e => set(rows.map((x, j) => j === i ? (e.target.value === '__type' ? { ...x, typing: true } : { ...x, path: e.target.value }) : x))}>
                                 <option value="">Choose a folder…</option>
                                 {folders.map(f => (
                                     <option key={f} value={f} disabled={used.has(f.toLowerCase()) && f.toLowerCase() !== r.path.toLowerCase()}>{f}</option>
@@ -95,15 +99,17 @@ export function MediaFoldersEditor({ value, onChange }: { value: string; onChang
                         <span className="text-sm">holds</span>
                         <select className={small} value={r.type} onChange={e => set(rows.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>
                             {FOLDER_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                            {!FOLDER_TYPES.some(t => t.value === r.type) && <option value={r.type}>{r.type} (not valid: pick one)</option>}
                         </select>
                         <button type="button" className="text-sm text-destructive hover:underline" onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
                         {freeText && data && r.path && !known && (
                             <span className="text-xs text-muted-foreground w-full">Not a folder Plex reported; check the spelling against Plex's Get Info → Files.</span>
                         )}
+                        {!r.path && <span className="text-xs text-muted-foreground w-full">Choose a folder; a row without one isn't saved.</span>}
                     </div>
                 );
             })}
-            <button type="button" className="text-sm hover:underline" onClick={() => onChange(joinFolders([...rows, { path: '', type: 'both' }]))}>+ Add a folder</button>
+            <button type="button" className="text-sm hover:underline" onClick={() => setRows([...rows, { path: '', type: 'both' }])}>+ Add a folder</button>
             <div className="text-xs text-muted-foreground">
                 {error ? `Couldn't list Plex's folders (${error}); type paths instead.`
                     : data ? (data.scanned ? 'Folders come from your Plex libraries and the titles found by the last scan.'
@@ -242,7 +248,7 @@ export function PortInput({ value, onChange, placeholder }: { value: string; onC
 
 // ---- Kodi address with a Test button (uses the values on the form, before saving) ----
 
-export function KodiAddressInput({ value, onChange, placeholder, others }: { value: string; onChange: (v: string) => void; placeholder?: string; others: Record<string, any> }) {
+export function KodiAddressInput({ value, onChange, placeholder, others }: { value: string; onChange: (v: string) => void; placeholder?: string; others: Record<string, unknown> }) {
     const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [busy, setBusy] = useState(false);
     const test = async () => {

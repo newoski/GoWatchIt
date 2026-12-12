@@ -86,14 +86,11 @@ func categorize(w string) WarningCategory {
 // hasOtherRestriction: a resolution note that also restricts something the rules can't check
 // ("DO NOT USE WITH BLU-RAY. Lossy Streamed Atmos only", "German UHD / BR only. DO NOT USE ON Well-Go Blu-Ray")
 func hasOtherRestriction(w string) bool {
-	l := strings.ToLower(w)
-	for _, s := range []string{"stream", "german", "well-go", "russian", "uk ", "us ", "seconds", "minute", "first", "after"} {
-		if strings.Contains(l, s) {
-			return true
-		}
-	}
-	return false
+	return otherRestriction.MatchString(w)
 }
+
+// whole words only: "us" must not match "bonus" or "focus"
+var otherRestriction = regexp.MustCompile(`(?i)stream|\b(german|well-?go|russian|uk|us|u\.s\.|seconds?|minutes?|first|after)\b`)
 
 // episodeAllowed applies an episode note to an episode number
 func episodeAllowed(w string, episode int) bool {

@@ -33,6 +33,7 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.GET("/queue", beqQueue)
 	g.POST("/queue/approve", beqApprove)
 	g.POST("/queue/block", beqBlock)
+	g.POST("/queue/undo", beqUndo)
 	g.POST("/queue/approve-recommended", beqApproveRecommended)
 	g.GET("/decisions", beqDecisions)
 	g.DELETE("/decisions/:entry", beqUndecide)
@@ -172,7 +173,7 @@ func beqApprove(c *gin.Context) {
 			fail(c, http.StatusInternalServerError, err)
 			return
 		}
-		err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 	case beq.HoldTie:
 		pick := r.PickID
 		if pick == "" {
@@ -189,13 +190,13 @@ func beqApprove(c *gin.Context) {
 			return
 		}
 		if err = st.Decide(entry, true, entry.Label()); err == nil {
-			err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 		}
 	case beq.HoldPinUpdated:
 		err = st.SetOverride(beqstore.OverrideRow{TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
 			Digest: it.Digest, Title: it.Title, Label: it.Label})
 		if err == nil {
-			err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 		}
 	default:
 		err = st.Decide(entry, true, it.Label)
@@ -223,12 +224,61 @@ func beqBlock(c *gin.Context) {
 		fail(c, http.StatusNotFound, errors.New("queue item not found"))
 		return
 	}
-	if err := st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, false, it.Label); err != nil {
+	if beqstore.TitleScoped(it.Kind) {
+		// "not for this cut": the BEQ stays available for the film's other files
+		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "blocked")
+	} else {
+		err = st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, false, it.Label)
+	}
+	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
 	recheckQuietly(it.TitleKey)
 	c.JSON(http.StatusOK, gin.H{"message": "blocked"})
+}
+
+// beqUndo puts an approved or blocked queue item back to waiting, undoing what the approval or block did
+func beqUndo(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var r decideReq
+	if err := c.ShouldBindJSON(&r); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	it, err := st.QueueItemFor(r.EntryID, r.Digest, r.TitleKey)
+	if err != nil || it == nil {
+		fail(c, http.StatusNotFound, errors.New("queue item not found"))
+		return
+	}
+	switch {
+	case beqstore.TitleScoped(it.Kind):
+		if it.Status == "approved" {
+			err = st.DeleteFixFor(it.EntryID, string(beq.FixAlsoCut), it.RelabelTo)
+		}
+	case beq.HoldKind(it.Kind) == beq.HoldTie:
+		for _, t := range it.Ties {
+			if err == nil {
+				err = st.Undecide(t.ID)
+			}
+		}
+	case beq.HoldKind(it.Kind) == beq.HoldPinUpdated:
+		// the pin keeps the version it was moved to; set the title back to automatic on Current matches to undo it
+	default:
+		err = st.Undecide(it.EntryID)
+	}
+	if err == nil {
+		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "pending")
+	}
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	recheckQuietly(it.TitleKey)
+	c.JSON(http.StatusOK, gin.H{"message": "back in the queue"})
 }
 
 // warnings that only inform (an MV figure, a bit rate, a filter depth): safe to approve in one go

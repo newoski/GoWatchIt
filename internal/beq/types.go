@@ -142,6 +142,9 @@ type Decisions struct {
 	Override *Override
 	// ThreadCuts: entry ID -> cut labels the BEQ thread confirms a blank BEQ is good for
 	ThreadCuts map[string][]string
+	// TitleBlocks: entry ID -> digest blocked for this title only (a blank BEQ for this cut, a cut BEQ for this
+	// plain file): the same BEQ still loads for the film's other files
+	TitleBlocks map[string]string
 }
 
 func (d *Decisions) decision(e *Entry) (Decision, bool) {

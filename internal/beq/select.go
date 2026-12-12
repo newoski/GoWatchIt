@@ -276,6 +276,9 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	if decided && !dec.Approved {
 		return "blocked by you", false, nil, nil
 	}
+	if dg, ok := d.TitleBlocks[e.ID]; ok && dg == e.Digest {
+		return "blocked by you for this file", false, nil, nil
+	}
 	if codec == "" || !hasCodec(e.AudioTypes, codec) {
 		return fmt.Sprintf("made for %s; your track is %s", strings.Join(e.AudioTypes, "/"), orUnknown(codec)), false, nil, nil
 	}

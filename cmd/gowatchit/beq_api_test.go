@@ -145,3 +145,38 @@ func TestKodiTest(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"ok":false`)
 	require.Contains(t, w.Body.String(), "127.0.0.1:1")
 }
+
+func TestBlockScopeAndUndo(t *testing.T) {
+	r, st := beqRouter(t)
+	// cut item: block is for this file only
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "lw", Digest: "d", TitleKey: "plex:p", Title: "Lethal Weapon", Kind: string(beq.HoldCutForPlain)})
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "lw", Digest: "d", TitleKey: "plex:q", Title: "Lethal Weapon (other copy)", Kind: string(beq.HoldCutForPlain)})
+	w := call(t, r, http.MethodPost, "/api/beq/queue/block", `{"entryId":"lw","digest":"d","titleKey":"plex:p"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	d, _ := st.Decisions("", nil)
+	_, global := d.ByEntry["lw"]
+	require.False(t, global, "a cut block must not block the BEQ for every file")
+	other, _ := st.QueueItemFor("lw", "d", "plex:q")
+	require.Equal(t, "pending", other.Status)
+	// approve one file: only that item is approved
+	w = call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"lw","digest":"d","titleKey":"plex:q"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	blocked, _ := st.QueueItemFor("lw", "d", "plex:p")
+	require.Equal(t, "blocked", blocked.Status)
+	// undo the approval: the fix goes, the item waits again
+	w = call(t, r, http.MethodPost, "/api/beq/queue/undo", `{"entryId":"lw","digest":"d","titleKey":"plex:q"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	fixes, _ := st.Fixes()
+	for _, f := range fixes {
+		require.False(t, f.EntryID == "lw", "fix left behind: %+v", f)
+	}
+	it, _ := st.QueueItemFor("lw", "d", "plex:q")
+	require.Equal(t, "pending", it.Status)
+	// undo a global approval of an AI BEQ
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "ai", Digest: "d", TitleKey: "plex:a", Kind: string(beq.HoldAI)})
+	call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"ai","digest":"d","titleKey":"plex:a"}`)
+	call(t, r, http.MethodPost, "/api/beq/queue/undo", `{"entryId":"ai","digest":"d","titleKey":"plex:a"}`)
+	d, _ = st.Decisions("", nil)
+	_, still := d.ByEntry["ai"]
+	require.False(t, still)
+}

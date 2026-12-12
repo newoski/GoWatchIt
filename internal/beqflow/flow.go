@@ -552,7 +552,13 @@ func record(st *beqstore.Store, v MatchView) bool {
 		logger.GetLogger().Error("saving BEQ match", slog.Any("error", err))
 	}
 	if v.Status != beq.StatusHeld || v.Held == nil || v.Held.Hold == nil {
+		if err := st.ResolveTitle(v.Subject.TitleKey, "", ""); err != nil {
+			logger.GetLogger().Error("tidying the review queue", slog.Any("error", err))
+		}
 		return false
+	}
+	if err := st.ResolveTitle(v.Subject.TitleKey, v.Held.Entry.ID, v.Held.Entry.Digest); err != nil {
+		logger.GetLogger().Error("tidying the review queue", slog.Any("error", err))
 	}
 	h := v.Held.Hold
 	isNew, err := st.Enqueue(beqstore.QueueItem{

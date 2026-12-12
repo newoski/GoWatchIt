@@ -35,7 +35,7 @@ export function ConfigSection({ name, options, values, onChange }: ConfigSection
                                     key={option.key}
                                     option={option}
                                     value={values[name]?.[option.key]}
-                                    sectionValues={values[name]}
+                                    sectionValues={values[name] as Record<string, unknown> | undefined}
                                     onChange={onChange}
                                 />
                             ))}

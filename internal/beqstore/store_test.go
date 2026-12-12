@@ -112,3 +112,49 @@ func TestMatches(t *testing.T) {
 		t.Fatal("title key")
 	}
 }
+
+func TestTitleScopedBlocksAndQueueTidying(t *testing.T) {
+	s := newStore(t)
+	// Lethal Weapon: the plain file is offered mikejl's Directors Cut BEQ; blocking it is for that file only
+	plain := QueueItem{EntryID: "lw", Digest: "d", TitleKey: "plex:plain", Title: "Lethal Weapon", Kind: string(beq.HoldCutForPlain)}
+	_, _ = s.Enqueue(plain)
+	if err := s.SetItemStatus("lw", "d", "plex:plain", "blocked"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := s.Decisions("plex:plain", nil)
+	if d.TitleBlocks["lw"] != "d" {
+		t.Fatalf("title block missing: %+v", d.TitleBlocks)
+	}
+	d, _ = s.Decisions("plex:dc", nil)
+	if _, ok := d.TitleBlocks["lw"]; ok {
+		t.Fatal("the block leaked to the Director's Cut file")
+	}
+	if _, ok := d.ByEntry["lw"]; ok {
+		t.Fatal("a title block must not be a global decision")
+	}
+
+	// held again after being approved: back to waiting, reported as new
+	w := QueueItem{EntryID: "w", Digest: "d", TitleKey: "plex:9", Title: "Home Alone", Kind: "warning"}
+	_, _ = s.Enqueue(w)
+	_ = s.SetItemStatus("w", "d", "plex:9", "approved")
+	if isNew, _ := s.Enqueue(w); !isNew {
+		t.Fatal("re-held item should count as new")
+	}
+	if it, _ := s.QueueItemFor("w", "d", "plex:9"); it.Status != "pending" {
+		t.Fatalf("re-held status %s", it.Status)
+	}
+
+	// no longer held: waiting items of the title are resolved, except the one still held
+	_, _ = s.Enqueue(QueueItem{EntryID: "x", Digest: "d", TitleKey: "plex:9", Kind: "ai"})
+	_ = s.ResolveTitle("plex:9", "x", "d")
+	if it, _ := s.QueueItemFor("w", "d", "plex:9"); it.Status != "resolved" {
+		t.Fatalf("stale item %s", it.Status)
+	}
+	if it, _ := s.QueueItemFor("x", "d", "plex:9"); it.Status != "pending" {
+		t.Fatalf("held item %s", it.Status)
+	}
+	// approved/blocked items keep their status
+	if it, _ := s.QueueItemFor("lw", "d", "plex:plain"); it.Status != "blocked" {
+		t.Fatal("blocked item changed")
+	}
+}

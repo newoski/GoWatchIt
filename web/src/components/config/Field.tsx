@@ -5,7 +5,7 @@ import { Separator } from "../ui/seperator";
 interface ConfigFieldProps {
     option: ConfigOption;
     value: any;
-    sectionValues?: Record<string, any>;
+    sectionValues?: Record<string, unknown>;
     onChange: (section: string, key: string, value: any) => void;
 }
 export function ConfigField({ option, value, sectionValues, onChange }: ConfigFieldProps) {

@@ -462,3 +462,34 @@ func TestSeasonField(t *testing.T) {
 		t.Fatalf("got %s %v", r.Status, r.Chosen)
 	}
 }
+
+func TestTitleBlock(t *testing.T) {
+	e := Entry{ID: "lw", Author: "mikejl", Edition: "Directors Cut", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "d"}
+	s := defaultSettings()
+	s.OfferCutForPlain = true
+	plain := File{Codec: "Atmos", Languages: english()}
+	d := &Decisions{TitleBlocks: map[string]string{"lw": "d"}}
+	if r := Select(plain, []Entry{e}, s, d); r.Status != StatusNoMatch {
+		t.Fatalf("blocked for this file: %s", r.Status)
+	}
+	// an updated BEQ (new digest) is offered again
+	e.Digest = "d2"
+	if r := Select(plain, []Entry{e}, s, d); r.Status != StatusHeld {
+		t.Fatalf("updated BEQ: %s", r.Status)
+	}
+}
+
+func TestOtherRestrictionWords(t *testing.T) {
+	for w, want := range map[string]bool{
+		"UHD ONLY":                       false,
+		"UHD only (bonus disc excluded)": false,
+		"UHD only - US release":          true,
+		"DO NOT USE WITH BLU-RAY. Lossy Streamed Atmos only":  true,
+		"German UHD / BR only. DO NOT USE ON Well-Go Blu-Ray": true,
+		"UHD only, skip the first 30 seconds":                 true,
+	} {
+		if got := hasOtherRestriction(w); got != want {
+			t.Errorf("%q: %v", w, got)
+		}
+	}
+}

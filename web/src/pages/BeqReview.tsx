@@ -16,6 +16,12 @@ const KIND_TEXT: Record<string, string> = {
     pin_updated: 'Pinned BEQ updated',
 };
 
+const STATUS_TEXT: Record<string, string> = {
+    approved: 'Approved',
+    blocked: 'Blocked',
+    resolved: 'No longer needed',
+};
+
 export default function BeqReview() {
     const { addToast } = useToast();
     const [items, setItems] = useState<QueueItem[]>([]);
@@ -36,7 +42,7 @@ export default function BeqReview() {
                 method: 'POST',
                 body: JSON.stringify({ entryId: it.entryId, digest: it.digest, titleKey: it.titleKey, pickId }),
             });
-            addToast({ title: path.endsWith('approve') ? 'Approved' : 'Blocked', description: `${it.title}: ${it.label}` });
+            addToast({ title: path.endsWith('approve') ? 'Approved' : path.endsWith('undo') ? 'Back in the queue' : 'Blocked', description: `${it.title}: ${it.label}` });
             load();
         } catch (e) {
             addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
@@ -56,7 +62,7 @@ export default function BeqReview() {
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Review queue"
-                description="BEQs that never load on their own: author warnings, AI-made BEQs, blank BEQs for edition files, and ties. Approve or block once; an updated BEQ comes back for review." />
+                description="BEQs that never load on their own: author warnings, AI-made BEQs, blank BEQs for edition files, cut-labelled BEQs for plain files, and ties. Approve or block once; an updated BEQ comes back for review. Blocking a cut item only blocks it for that file. Changed your mind? Use Undo under All." />
             <div className="flex gap-2 mb-4">
                 <Button size="sm" variant={show === 'pending' ? 'default' : 'outline'} onClick={() => setShow('pending')}>Waiting</Button>
                 <Button size="sm" variant={show === '' ? 'default' : 'outline'} onClick={() => setShow('')}>All</Button>
@@ -74,11 +80,14 @@ export default function BeqReview() {
                                 <span className="font-semibold">{it.title} {it.year ? `(${it.year})` : ''}</span>
                                 <Badge variant="outline">{KIND_TEXT[it.kind] || it.kind}</Badge>
                                 {it.category && it.category !== 'other' && <Badge variant="secondary">{it.category}</Badge>}
-                                {it.status !== 'pending' && <Badge>{it.status}</Badge>}
+                                {it.status !== 'pending' && <Badge>{STATUS_TEXT[it.status] || it.status}</Badge>}
+                                {(it.status === 'approved' || it.status === 'blocked') && (
+                                    <Button size="sm" variant="ghost" onClick={() => act('/queue/undo', it)}>Undo</Button>
+                                )}
                             </div>
                             <div className="text-sm">{it.label}</div>
                             <div className="text-sm text-muted-foreground">{it.text}</div>
-                            {it.kind === 'tie' ? (
+                            {it.kind === 'tie' && it.status === 'pending' ? (
                                 <div className="space-y-1">
                                     {(it.ties || []).map(t => (
                                         <div key={t.id} className="flex items-center gap-2">

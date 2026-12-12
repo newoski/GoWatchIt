@@ -283,8 +283,55 @@ func (s *Store) Decisions(titleKey string, threadCuts map[string][]string) (*beq
 		if d.Override, err = s.Override(titleKey); err != nil {
 			return nil, err
 		}
+		d.TitleBlocks = map[string]string{}
+		rows, err := s.db.Query(`SELECT entry_id,digest FROM beq_queue WHERE title_key=? AND status='blocked' AND kind IN (?,?)`,
+			titleKey, string(beq.HoldBlankEdition), string(beq.HoldCutForPlain))
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, dg string
+			if err := rows.Scan(&id, &dg); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			d.TitleBlocks[id] = dg
+		}
+		rows.Close()
 	}
 	return d, nil
+}
+
+// TitleScoped reports whether a hold kind is about one file (its cut), so approving or blocking it applies to
+// that title only
+func TitleScoped(kind string) bool {
+	return kind == string(beq.HoldBlankEdition) || kind == string(beq.HoldCutForPlain)
+}
+
+// SetItemStatus sets the status of one queue item (one entry version for one title)
+func (s *Store) SetItemStatus(entryID, digest, titleKey, status string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE beq_queue SET status=? WHERE entry_id=? AND digest=? AND title_key=?`, status, entryID, digest, titleKey)
+	return err
+}
+
+// ResolveTitle marks a title's waiting items as no longer needed, except the one still held (keepEntry, "" for
+// none): after a fix, an approval or a settings change the title may not be held any more
+func (s *Store) ResolveTitle(titleKey, keepEntry, keepDigest string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE beq_queue SET status='resolved' WHERE title_key=? AND status='pending' AND NOT (entry_id=? AND digest=?)`,
+		titleKey, keepEntry, keepDigest)
+	return err
+}
+
+// DeleteFixFor removes the fixes of one kind and value for an entry (undoing an approval that added one)
+func (s *Store) DeleteFixFor(entryID, kind, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM beq_fixes WHERE entry_id=? AND kind=? AND COALESCE(value,'')=?`, entryID, kind, value)
+	return err
 }
 
 // ---- review queue ----
@@ -318,10 +365,13 @@ func (s *Store) Enqueue(q QueueItem) (bool, error) {
 		return false, err
 	}
 	if n > 0 {
-		_, err := s.db.Exec(`UPDATE beq_queue SET last_seen=?, text=?, kind=?, category=?, relabel_to=?, ties=?, label=?, title=?, year=?
+		// held again: it needs a decision, whatever was decided before (that decision no longer covers it)
+		var status string
+		_ = s.db.QueryRow(`SELECT status FROM beq_queue WHERE entry_id=? AND digest=? AND title_key=?`, q.EntryID, q.Digest, q.TitleKey).Scan(&status)
+		_, err := s.db.Exec(`UPDATE beq_queue SET last_seen=?, text=?, kind=?, category=?, relabel_to=?, ties=?, label=?, title=?, year=?, status='pending'
 			WHERE entry_id=? AND digest=? AND title_key=?`, now(), q.Text, q.Kind, q.Category, q.RelabelTo, string(ties), q.Label,
 			q.Title, q.Year, q.EntryID, q.Digest, q.TitleKey)
-		return false, err
+		return err == nil && status != "pending", err
 	}
 	_, err := s.db.Exec(`INSERT INTO beq_queue(entry_id,digest,title_key,title,year,label,kind,category,text,relabel_to,ties,status,created_at,last_seen)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`,
