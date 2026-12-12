@@ -23,8 +23,12 @@ import (
 // usual path at once. Plex stays the source for what the title is; the webhook that follows is recognised and
 // skipped. A file that can't be matched waits for the webhook, as before.
 
-// fastStartEvery: how often Kodi is asked while nothing plays
-var fastStartEvery = time.Second
+// fastStartEvery: how often Kodi is asked while nothing plays; fastStartIdle: how often while Kodi doesn't answer
+// (no address yet, the Shield asleep, Kodi closed), so a missing Kodi costs nothing
+var (
+	fastStartEvery = time.Second
+	fastStartIdle  = 30 * time.Second
+)
 
 // fastStartHold: a Plex play webhook this soon after a fast start of the same title is the same play
 const fastStartHold = 2 * time.Minute
@@ -205,14 +209,19 @@ func fastStartEvent(st *beqstore.Store, file, host string) (models.Event, bool) 
 // file that isn't already being handled. It returns when ctx ends.
 func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 	log := logger.GetLogger()
-	t := time.NewTicker(fastStartEvery)
+	every, idle := fastStartEvery, fastStartIdle
+	t := time.NewTicker(every)
 	defer t.Stop()
 	lastFile := ""
+	var quietUntil time.Time // Kodi didn't answer: ask again only after this
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		}
+		if time.Now().Before(quietUntil) {
+			continue
 		}
 		cfg := config.GetEZBeqConfig()
 		if !cfg.Enabled || !cfg.KodiTrackLookup || !cfg.KodiFastStart {
@@ -224,6 +233,7 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 		fastMu.Unlock()
 		kc := kodiClient(cfg, player)
 		if kc == nil {
+			quietUntil = time.Now().Add(idle) // no Kodi address yet (blank setting, no webhook seen)
 			continue
 		}
 		pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -233,7 +243,10 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 		case errors.Is(err, kodi.ErrNothingPlaying):
 			lastFile = ""
 			continue
-		case err != nil || p.File == "" || p.File == lastFile:
+		case err != nil:
+			quietUntil = time.Now().Add(idle) // Kodi isn't answering: Plex's webhook covers it meanwhile
+			continue
+		case p.File == "" || p.File == lastFile:
 			continue
 		}
 		lastFile = p.File

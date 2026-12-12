@@ -113,7 +113,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'kodifaststart',
                 label: 'Start on Kodi\'s Play Signal (Faster)',
-                description: 'Plex tells GoWatchIt a film started about 7 s after Kodi does. With this on, GoWatchIt also checks Kodi once a second while nothing plays and loads the BEQ as soon as Kodi starts (matched to the Plex item by file name); Plex\'s webhook that follows is recognised.',
+                description: 'Plex tells GoWatchIt a film started about 7 s after Kodi does. With this on, GoWatchIt also checks Kodi once a second while nothing plays and loads the BEQ as soon as Kodi starts (matched to the Plex item by file name); Plex\'s webhook that follows is recognised. Works on its own once Kodi\'s address is set (or Plex has reported the player) and Kodi answers; while Kodi doesn\'t answer it checks every 30 s and Plex\'s webhook does the work.',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq'

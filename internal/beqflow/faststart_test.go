@@ -91,9 +91,13 @@ func TestRunFastStart(t *testing.T) {
 	var mu sync.Mutex
 	got := []models.Event{}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }() // the poller has stopped before the interval is restored
 	k.idle.Store(true)
-	go RunFastStart(ctx, func(e models.Event) { mu.Lock(); got = append(got, e); mu.Unlock() })
+	go func() {
+		RunFastStart(ctx, func(e models.Event) { mu.Lock(); got = append(got, e); mu.Unlock() })
+		close(done)
+	}()
 	count := func() int { mu.Lock(); defer mu.Unlock(); return len(got) }
 
 	time.Sleep(80 * time.Millisecond)
@@ -178,5 +182,27 @@ func TestFastStartThenPlexWebhook(t *testing.T) {
 	_ = Play(context.Background(), ev, pc, bc, ha.client(), bc.NewRequest(context.Background(), false, 0, models.MediaTypeMovie, models.EditionNone, "", ""))
 	if startedFromKodi("404") {
 		t.Fatal("failed fast start still blocks Plex's webhook")
+	}
+}
+
+// Kodi not answering (address set but nothing listening): the poller backs off instead of asking every second
+func TestFastStartBacksOff(t *testing.T) {
+	ez := newFakeEz(t, nil)
+	ha := newFakeHA(t)
+	k := newFakeKodi(t, 0, 1)
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiFastStart = true })
+	k.srv.Close() // Kodi gone
+	oldE, oldI := fastStartEvery, fastStartIdle
+	fastStartEvery, fastStartIdle = 10*time.Millisecond, time.Hour
+	defer func() { fastStartEvery, fastStartIdle = oldE, oldI }()
+	before := k.asked.Load()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { RunFastStart(ctx, func(models.Event) {}); close(done) }()
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	<-done
+	if n := k.asked.Load() - before; n > 1 {
+		t.Fatalf("asked a silent Kodi %d times", n)
 	}
 }
