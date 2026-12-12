@@ -399,8 +399,33 @@ func kodiClient(cfg models.EZBEQConfig, playerIP string) *kodi.Client {
 
 var normTitle = regexp.MustCompile(`[^a-z0-9]+`)
 
+func titleKey(s string) string {
+	s = strings.NewReplacer("&", "and", "’", "", "'", "").Replace(strings.ToLower(s))
+	return normTitle.ReplaceAllString(s, "")
+}
+
 func sameTitle(a, b string) bool {
-	return normTitle.ReplaceAllString(strings.ToLower(a), "") == normTitle.ReplaceAllString(strings.ToLower(b), "")
+	return titleKey(a) == titleKey(b)
+}
+
+// entryNamed: the entry's title or alternative title is the name (punctuation and case ignored)
+func entryNamed(e beq.Entry, name string) bool {
+	return sameTitle(e.Title, name) || (e.AltTitle != "" && sameTitle(e.AltTitle, name))
+}
+
+var searchWords = regexp.MustCompile(`[A-Za-z0-9]+`)
+
+// searchWord picks the word to send to ezBEQ's text search for a name. ezBEQ only finds titles that contain the
+// exact text sent, so "Daredevil Born Again" would miss "Daredevil: Born Again"; one distinctive word finds it,
+// and the results are then narrowed to the exact name here. The longest word is the most distinctive.
+func searchWord(name string) string {
+	best := ""
+	for _, w := range searchWords.FindAllString(name, -1) {
+		if len(w) > len(best) {
+			best = w
+		}
+	}
+	return strings.ToLower(best)
 }
 
 // searchCache holds catalogue searches during a library scan (one search per TV show, not per episode)
@@ -437,33 +462,20 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 	q.Set("limit", "all")
 	switch s.Kind {
 	case KindEpisode:
-		q.Set("text", s.Parent)
+		q.Set("text", searchWord(s.Parent))
 		q.Add("contenttypes", "TV")
 		all, err := search(c, q)
 		if err != nil {
 			return nil, err
 		}
-		out := []beq.Entry{}
-		for _, e := range all {
-			if sameTitle(e.Title, s.Parent) {
-				out = append(out, e)
-			}
-		}
-		return out, nil
+		return EpisodeEntries(all, s.Parent), nil
 	case KindClip:
-		q.Set("text", s.Parent)
+		q.Set("text", searchWord(s.Parent))
 		all, err := search(c, q)
 		if err != nil {
 			return nil, err
 		}
-		out := []beq.Entry{}
-		for _, e := range all {
-			// clips often have no year in Plex; with one, allow a year either side (release vs production year)
-			if sameTitle(e.Title, s.Parent) && (s.Year == 0 || abs(int(e.Year)-s.Year) <= 1) && !strings.EqualFold(e.ContentType, "TV") {
-				out = append(out, e)
-			}
-		}
-		return out, nil
+		return ClipEntries(all, s.Parent, s.Year), nil
 	}
 	if s.TMDB == "" {
 		return nil, errors.New("no TMDB id for this title in Plex")
@@ -480,6 +492,29 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 		}
 	}
 	return out, nil
+}
+
+// EpisodeEntries narrows search results to the show's TV entries
+func EpisodeEntries(all []beq.Entry, show string) []beq.Entry {
+	out := []beq.Entry{}
+	for _, e := range all {
+		if strings.EqualFold(e.ContentType, "TV") && entryNamed(e, show) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// ClipEntries narrows search results to the film's entries. Clips often have no year in Plex; with one, a year
+// either side is allowed (release vs production year)
+func ClipEntries(all []beq.Entry, film string, year int) []beq.Entry {
+	out := []beq.Entry{}
+	for _, e := range all {
+		if !strings.EqualFold(e.ContentType, "TV") && entryNamed(e, film) && (year == 0 || abs(int(e.Year)-year) <= 1) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Settings from the config
@@ -613,14 +648,14 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	playMu.Lock()
 	lastPlay = nil // a switch watcher from the previous title must not act on this one
 	playMu.Unlock()
-	mc, err := pc.MediaData(ctx, event.Metadata.Key)
+	mc, plexYear, err := pc.MediaDataYear(ctx, event.Metadata.Key)
 	if err != nil {
 		unload(log, beqClient, req)
 		return fmt.Errorf("plex metadata: %w", err)
 	}
 	s := Describe(ctx, pc, &mc, cfg, event.PlayerIP, true)
-	if event.Metadata.Year > 0 && s.Kind != KindEpisode {
-		s.Year = event.Metadata.Year // Plex's own year beats one read from the file name
+	if y := firstPositive(event.Metadata.Year, plexYear); y > 0 && s.Kind != KindEpisode {
+		s.Year = y // Plex's own year beats one read from the file name
 	}
 	if s.TMDB == "" && s.Kind == KindMovie {
 		s.TMDB = event.Metadata.TMDB
@@ -777,4 +812,13 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+func firstPositive(v ...int) int {
+	for _, x := range v {
+		if x > 0 {
+			return x
+		}
+	}
+	return 0
 }

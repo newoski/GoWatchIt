@@ -134,11 +134,14 @@ func runScan(ctx context.Context) error {
 
 // checkOne evaluates one Plex item (no playback, Plex's stored track) and records the result
 func checkOne(ctx context.Context, pc *plex.PlexClient, bc *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, ratingKey, source string) (MatchView, error) {
-	mc, err := pc.MediaData(ctx, ratingKey)
+	mc, year, err := pc.MediaDataYear(ctx, ratingKey)
 	if err != nil {
 		return MatchView{}, err
 	}
 	s := Describe(ctx, pc, &mc, cfg, "", false)
+	if year > 0 && s.Kind != KindEpisode {
+		s.Year = year // Plex's year beats one read from the file name
+	}
 	if skip, why := skipped(s, &mc, cfg); skip {
 		v := MatchView{Subject: s, Status: beq.StatusNever, Why: "No BEQ: " + why, CheckedAt: time.Now().Unix(), Source: source}
 		record(st, v)

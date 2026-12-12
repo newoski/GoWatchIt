@@ -17,14 +17,31 @@ import (
 // MediaData returns Plex's full metadata (with all streams) for a library item, by key ("/library/metadata/123")
 // or rating key ("123")
 func (c *PlexClient) MediaData(ctx context.Context, key string) (models.MediaContainer, error) {
+	mc, _, err := c.MediaDataYear(ctx, key)
+	return mc, err
+}
+
+// MediaDataYear is MediaData plus the item's year as Plex has it (0 when Plex has none)
+func (c *PlexClient) MediaDataYear(ctx context.Context, key string) (models.MediaContainer, int, error) {
 	if !strings.HasPrefix(key, "/") {
 		key = "/library/metadata/" + key
 	}
 	res, err := c.makePlexReq(ctx, key)
 	if err != nil {
-		return models.MediaContainer{}, err
+		return models.MediaContainer{}, 0, err
 	}
-	return parseMediaContainer(res)
+	mc, err := parseMediaContainer(res)
+	if err != nil {
+		return mc, 0, err
+	}
+	var y struct {
+		Video struct {
+			Year string `xml:"year,attr"`
+		} `xml:"Video"`
+	}
+	_ = xml.Unmarshal(res, &y)
+	year, _ := strconv.Atoi(y.Video.Year)
+	return mc, year, nil
 }
 
 // EditionOf returns the file's edition: Plex's edition title, else the {edition-...} tag in the file name.

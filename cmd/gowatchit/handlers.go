@@ -135,7 +135,12 @@ func SaveConfig(c *gin.Context) {
 		"main":          &models.MainConfig{},
 	}
 
-	// Process each config section
+	// Check every section first, then save: a refused section must not leave the others half saved
+	type section struct {
+		name string
+		cfg  interface{}
+	}
+	toSave := []section{}
 	for name, data := range configMap {
 		configStruct, exists := configTypes[name]
 		if !exists {
@@ -157,10 +162,11 @@ func SaveConfig(c *gin.Context) {
 				return
 			}
 		}
-
-		// Save the config
-		if err := cfg.SaveConfig(configStruct); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save %s config: %v", name, err)})
+		toSave = append(toSave, section{name, configStruct})
+	}
+	for _, sec := range toSave {
+		if err := cfg.SaveConfig(sec.cfg); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save %s config: %v", sec.name, err)})
 			return
 		}
 	}

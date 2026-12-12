@@ -153,7 +153,7 @@ func newFakePlex(t *testing.T, items ...plexItem) *httptest.Server {
 				if typ == "" {
 					typ = "movie"
 				}
-				fmt.Fprintf(w, `<MediaContainer><Video ratingKey="%s" key="/library/metadata/%s" title="%s" editionTitle="%s" type="%s" grandparentTitle="%s" parentIndex="%s" index="%s">
+				fmt.Fprintf(w, `<MediaContainer><Video ratingKey="%s" key="/library/metadata/%s" title="%s" editionTitle="%s" type="%s" grandparentTitle="%s" parentIndex="%s" index="%s" year="1999">
 <Media videoResolution="%s"><Part file="%s">%s</Part></Media>%s</Video></MediaContainer>`,
 					it.key, it.key, it.title, it.edition, typ, it.show, it.season, it.episode, it.res, it.file, streams, guid)
 				return
@@ -561,4 +561,62 @@ func TestKodiNotPlayingYet(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("the watch never loaded the Atmos BEQ")
+}
+
+// ezBEQ's text search is "title contains the text": names whose punctuation differs from the catalogue's must
+// still be found (catalogue titles below are real)
+func TestNameSearch(t *testing.T) {
+	catalogue := []beq.Entry{
+		{ID: "dd", Title: "Daredevil: Born Again", ContentType: "TV"},
+		{ID: "sh", Title: "She-Hulk: Attorney at Law", ContentType: "TV"},
+		{ID: "aw", Title: "Ant-Man and the Wasp", Year: 2018},
+		{ID: "sm", Title: "Spider-Man: Homecoming", Year: 2017},
+		{ID: "g2", Title: "Guardians of the Galaxy Vol. 2", Year: 2017},
+		{ID: "dw", Title: "Deadpool & Wolverine", Year: 2024},
+		{ID: "xo", Title: "X-Men Origins: Wolverine", Year: 2009},
+		{ID: "am", Title: "Ant-Man", Year: 2015},
+	}
+	like := func(text string) []beq.Entry {
+		out := []beq.Entry{}
+		for _, e := range catalogue {
+			if strings.Contains(strings.ToLower(e.Title), strings.ToLower(text)) {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	for name, want := range map[string]string{"Daredevil Born Again": "dd", "She-Hulk- Attorney at Law": "sh"} {
+		got := EpisodeEntries(like(searchWord(name)), name)
+		if len(got) != 1 || got[0].ID != want {
+			t.Errorf("show %q: %+v", name, got)
+		}
+	}
+	for name, want := range map[string]string{"Ant Man and the Wasp": "aw", "Spider Man Homecoming": "sm",
+		"Guardians of the Galaxy Vol 2": "g2", "Deadpool and Wolverine": "dw", "X Men Origins Wolverine": "xo", "Ant Man": "am"} {
+		got := ClipEntries(like(searchWord(name)), name, 0)
+		if len(got) != 1 || got[0].ID != want {
+			t.Errorf("film %q: %+v", name, got)
+		}
+	}
+	if w := searchWord(`Groot's "First" Steps`); strings.ContainsAny(w, `"'`) {
+		t.Errorf("quotes sent to ezBEQ: %q", w)
+	}
+}
+
+// a scan/recheck takes the year from Plex when the file name has none, and records the match
+func TestCheckOneUsesPlexYear(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{{ID: "x", Title: "X", Year: 1999, Author: "aron7awol", AudioTypes: []string{"Atmos"}, TMDB: "1", Digest: "d"}})
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, "", nil)
+	px := newFakePlex(t, plexItem{key: "55", title: "X", tmdb: "1", res: "4k", file: "/m/X.mkv", tracks: []string{atmos}})
+	v, err := checkOne(context.Background(), fakePlexClient(t, px), ez.client(t), testStore, config.GetEZBeqConfig(), "55", "scan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Subject.Year != 1999 || v.Status != beq.StatusLoads || v.Subject.Path != "/m/X.mkv" {
+		t.Fatalf("%d %s %q", v.Subject.Year, v.Status, v.Subject.Path)
+	}
+	if m, _ := testStore.Match("plex:55"); m == nil {
+		t.Fatal("match not recorded")
+	}
 }

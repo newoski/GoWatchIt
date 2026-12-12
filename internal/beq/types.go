@@ -13,6 +13,7 @@ import (
 type Entry struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
+	AltTitle    string    `json:"altTitle,omitempty"`
 	Year        FlexInt   `json:"year"`
 	AudioTypes  []string  `json:"audioTypes"`
 	Author      string    `json:"author"`
