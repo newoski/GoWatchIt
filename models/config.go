@@ -35,6 +35,24 @@ type EZBEQConfig struct {
 	MVMode              string  `json:"mvmode" db:"mv_mode" default:"''"`
 	MVBoostScalePercent float64 `json:"mvboostscalepercent" db:"mv_boost_scale_percent" default:"50"`
 	MVBoostCapDB        float64 `json:"mvboostcapdb" db:"mv_boost_cap_db" default:"3"`
+
+	// BEQ selection (Dec 2026). The catalogue's MV is a whole-track volume change meant for the AVR, so it is
+	// never applied to the miniDSP: the input gain is set to NormalInputGainDB on load and on unload.
+	// (The MV fields above are kept only so older databases load; they have no effect.)
+	NormalInputGainDB float64 `json:"normalinputgaindb" db:"normal_input_gain_db" default:"0"`
+	// review queue
+	HoldAICreated          bool `json:"holdaicreated" db:"hold_ai_created" default:"1"`
+	AutoApproveThreadCuts  bool `json:"autoapprovethreadcuts" db:"auto_approve_thread_cuts" default:"1"`
+	ApproveResolutionNotes bool `json:"approveresolutionnotes" db:"approve_resolution_notes" default:"0"`
+	ApproveCodecNotes      bool `json:"approvecodecnotes" db:"approve_codec_notes" default:"0"`
+	// codec detection: Plex's technical fields (off = GoWatchIt's original display-name logic)
+	ExactCodecDetection bool `json:"exactcodecdetection" db:"exact_codec_detection" default:"1"`
+	// ask Kodi which audio track is playing (PlexKodiConnect), and follow track switches while playing
+	KodiTrackLookup    bool   `json:"koditracklookup" db:"kodi_track_lookup" default:"1"`
+	KodiFollowSwitches bool   `json:"kodifollowswitches" db:"kodi_follow_switches" default:"1"`
+	KodiURL            string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
+	KodiUser           string `json:"kodiuser" db:"kodi_user" default:"''"`
+	KodiPassword       string `json:"kodipassword" db:"kodi_password" default:"''"`
 }
 
 // MV modes for EZBEQConfig.MVMode

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/database"
 	"github.com/iloveicedgreentea/go-plex/internal/logger"
@@ -96,6 +97,11 @@ func main() {
 		err = config.InitConfig(db)
 		if err != nil {
 			logger.Fatal("Failed to run init config: ", err)
+		}
+
+		// BEQ decisions, review queue, fixes, overrides and matches
+		if _, err := beqstore.Init(db); err != nil {
+			logger.Fatal("Failed to init the BEQ store: ", err)
 		}
 
 		// init router

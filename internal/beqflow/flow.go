@@ -1,0 +1,486 @@
+// Package beqflow runs BEQ selection for playback and for the library scan: it gathers the file's details from
+// Plex (and Kodi for the playing track), the catalogue entries from ezBEQ and the user's decisions, runs the
+// rules (package beq), then loads, holds or unloads, and records the result for the "Current matches" page.
+package beqflow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/iloveicedgreentea/go-plex/internal/beq"
+	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/config"
+	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
+	"github.com/iloveicedgreentea/go-plex/internal/homeassistant"
+	"github.com/iloveicedgreentea/go-plex/internal/kodi"
+	"github.com/iloveicedgreentea/go-plex/internal/logger"
+	"github.com/iloveicedgreentea/go-plex/internal/plex"
+	"github.com/iloveicedgreentea/go-plex/models"
+)
+
+// Kind of title
+const (
+	KindMovie   = "movie"
+	KindEpisode = "episode"
+	KindClip    = "clip"
+)
+
+// Subject is one title: the file and how it was looked at
+type Subject struct {
+	TitleKey  string   `json:"titleKey"`
+	RatingKey string   `json:"ratingKey"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year"`
+	Kind      string   `json:"kind"`
+	Parent    string   `json:"parent,omitempty"` // post-credits clip: the film; episode: the show
+	TMDB      string   `json:"tmdb"`
+	File      beq.File `json:"file"`
+	Track     string   `json:"track"`       // human description of the playing track
+	TrackFrom string   `json:"trackSource"` // "kodi", "plex", or "plex (kodi did not answer)"
+	CodecFrom string   `json:"codecSource"` // "exact", "original logic"
+	FileName  string   `json:"fileName"`
+	kodiIndex int
+	kodi      *kodi.Client
+}
+
+// MatchView is what the "Current matches" page shows for a title
+type MatchView struct {
+	Subject    Subject         `json:"subject"`
+	Status     beq.Status      `json:"status"`
+	Chosen     *beq.Entry      `json:"chosen,omitempty"`
+	ChosenText string          `json:"chosenText"`
+	Codec      string          `json:"codec"`
+	Why        string          `json:"why"`
+	Held       *beq.Candidate  `json:"held,omitempty"`
+	Ties       []beq.Entry     `json:"ties,omitempty"`
+	Candidates []beq.Candidate `json:"candidates"`
+	Override   *beq.Override   `json:"override,omitempty"`
+	CheckedAt  int64           `json:"checkedAt"`
+	Source     string          `json:"source"` // "playback" or "scan"
+}
+
+// ---- building the subject ----
+
+// Describe builds the subject for a Plex item. playerIP and useKodi let it ask Kodi for the playing track.
+func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContainer, cfg models.EZBEQConfig, playerIP string, useKodi bool) Subject {
+	log := logger.GetLoggerFromContext(ctx)
+	v := &mc.Video
+	year, _ := strconv.Atoi(firstNonEmpty(attrYear(mc), "0"))
+	s := Subject{
+		RatingKey: v.RatingKey,
+		Title:     v.Title,
+		Year:      year,
+		Kind:      KindMovie,
+		TMDB:      plex.TMDBOf(mc),
+		FileName:  baseName(v.Media.Part.File),
+		kodiIndex: -1,
+	}
+	if show, season, ep, ok := plex.EpisodeFromFileName(v.Media.Part.File); ok {
+		s.Kind, s.Parent = KindEpisode, show
+		s.File.Season, s.File.Episode = season, ep
+	} else if parent := plex.ParentOfClip(v.Title); parent != "" {
+		s.Kind, s.Parent = KindClip, parent
+	}
+	s.TitleKey = beqstore.TitleKey(v.RatingKey, s.TMDB, s.Title, s.Year)
+
+	tracks := plex.AudioTracks(mc)
+	track, found := plex.PlexTrack(tracks)
+	s.TrackFrom = "plex"
+	if useKodi && cfg.KodiTrackLookup {
+		kc := kodiClient(cfg, playerIP)
+		if kc != nil {
+			kctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			p, err := kc.NowPlaying(kctx)
+			cancel()
+			switch {
+			case err != nil:
+				s.TrackFrom = "plex (kodi did not answer)"
+				log.Warn("Kodi track lookup failed, using Plex's stored track", slog.Any("error", err))
+			case p.Current.Index < 0 || p.Current.Index >= len(tracks) || (len(p.Streams) > 0 && len(p.Streams) != len(tracks)):
+				s.TrackFrom = "plex (kodi's tracks don't line up with plex's)"
+				log.Warn("Kodi's audio tracks don't match Plex's, using Plex's stored track",
+					slog.Int("kodi_index", p.Current.Index), slog.Int("kodi_tracks", len(p.Streams)), slog.Int("plex_tracks", len(tracks)))
+			default:
+				track, found = tracks[p.Current.Index], true
+				s.TrackFrom = "kodi"
+				s.kodiIndex = p.Current.Index
+				s.kodi = kc
+				log.Info("Kodi reports the playing track", slog.Int("index", p.Current.Index), slog.String("kodi_codec", p.Current.Codec))
+			}
+		}
+	}
+	describeTrack(&s, track, found, cfg, ctx)
+	s.File.Resolution = plex.Resolution(v.Media.VideoResolution)
+	s.File.Edition = plex.EditionOf(mc)
+	s.File.FileName = s.FileName
+	return s
+}
+
+// describeTrack fills in codec and language for the chosen track
+func describeTrack(s *Subject, t plex.AudioTrack, found bool, cfg models.EZBEQConfig, ctx context.Context) {
+	if !found {
+		s.Track = "no audio track"
+		return
+	}
+	s.Track = fmt.Sprintf("track %d: %s", t.Position+1, firstNonEmpty(t.ExtendedDisplayTitle, t.DisplayTitle, t.Codec))
+	s.File.Languages = plex.Languages(t.LanguageCode)
+	s.File.Codec, s.File.CodecAlternatives = "", nil
+	if cfg.ExactCodecDetection {
+		if c, aliases, ok := plex.ExactCodec(t); ok {
+			s.File.Codec, s.File.CodecAlternatives, s.CodecFrom = c, aliases, "exact"
+			return
+		}
+	}
+	// GoWatchIt's original logic, on the chosen track's display names
+	s.CodecFrom = "original logic"
+	orig := plex.MapPlexToBeqAudioCodec(ctx, t.DisplayTitle, t.ExtendedDisplayTitle)
+	s.File.CodecAlternatives = originalAlternatives(orig)
+}
+
+// originalAlternatives expands the original logic's "maybe" codes into the codes it tried, in order
+func originalAlternatives(c models.CodecName) []string {
+	switch c {
+	case models.CodecAtmosMaybe:
+		return []string{"TrueHD 7.1", "Atmos"}
+	case models.CodecDDPAtmos5Maybe:
+		return []string{"DD+ Atmos", "DD+ 5.1", "DD+"}
+	case models.CodecDDPAtmos7Maybe:
+		return []string{"DD+ Atmos", "DD+ 7.1", "DD+"}
+	case "", "Empty":
+		return nil
+	}
+	return []string{string(c)}
+}
+
+var yearAttr = regexp.MustCompile(`\((\d{4})\)`)
+
+func attrYear(mc *models.MediaContainer) string {
+	// Plex's year isn't in the parsed item; the caller passes it in when it knows it (webhook, library listing).
+	// Otherwise take it from the file or folder name "(1993)"
+	if m := yearAttr.FindStringSubmatch(mc.Video.Media.Part.File); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+func baseName(p string) string {
+	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
+		return p[i+1:]
+	}
+	return p
+}
+
+func firstNonEmpty(s ...string) string {
+	for _, x := range s {
+		if strings.TrimSpace(x) != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+func kodiClient(cfg models.EZBEQConfig, playerIP string) *kodi.Client {
+	addr := strings.TrimSpace(cfg.KodiURL)
+	if addr == "" {
+		addr = strings.TrimSpace(playerIP)
+	}
+	if addr == "" {
+		return nil
+	}
+	return kodi.NewClient(addr, cfg.KodiUser, cfg.KodiPassword)
+}
+
+// ---- catalogue entries ----
+
+var normTitle = regexp.MustCompile(`[^a-z0-9]+`)
+
+func sameTitle(a, b string) bool {
+	return normTitle.ReplaceAllString(strings.ToLower(a), "") == normTitle.ReplaceAllString(strings.ToLower(b), "")
+}
+
+// Entries fetches the catalogue entries for the subject
+func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
+	q := url.Values{}
+	q.Set("limit", "all")
+	switch s.Kind {
+	case KindEpisode:
+		q.Set("text", s.Parent)
+		q.Add("contenttypes", "TV")
+		all, err := c.SearchEntries(q)
+		if err != nil {
+			return nil, err
+		}
+		out := []beq.Entry{}
+		for _, e := range all {
+			if sameTitle(e.Title, s.Parent) {
+				out = append(out, e)
+			}
+		}
+		return out, nil
+	case KindClip:
+		q.Set("text", s.Parent)
+		all, err := c.SearchEntries(q)
+		if err != nil {
+			return nil, err
+		}
+		out := []beq.Entry{}
+		for _, e := range all {
+			if sameTitle(e.Title, s.Parent) && (s.Year == 0 || int(e.Year) == s.Year) && !strings.EqualFold(e.ContentType, "TV") {
+				out = append(out, e)
+			}
+		}
+		return out, nil
+	}
+	if s.TMDB == "" {
+		return nil, errors.New("no TMDB id for this title in Plex")
+	}
+	q.Set("tmdbid", s.TMDB)
+	all, err := c.SearchEntries(q)
+	if err != nil {
+		return nil, err
+	}
+	out := []beq.Entry{}
+	for _, e := range all {
+		if !strings.EqualFold(e.ContentType, "TV") {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// Settings from the config
+func Settings(cfg models.EZBEQConfig) beq.Settings {
+	return beq.Settings{
+		AuthorOrder:            strings.Split(cfg.PreferredAuthor, ","),
+		Blacklist:              strings.Split(cfg.BlacklistAuthor, ","),
+		HoldAI:                 cfg.HoldAICreated,
+		AutoApproveThreadCuts:  cfg.AutoApproveThreadCuts,
+		ApproveResolutionNotes: cfg.ApproveResolutionNotes,
+		ApproveCodecNotes:      cfg.ApproveCodecNotes,
+	}
+}
+
+// Evaluate runs the rules for a subject
+func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s Subject) (MatchView, error) {
+	entries, err := Entries(c, s)
+	if err != nil {
+		return MatchView{Subject: s, Status: beq.StatusNoMatch, Why: err.Error()}, err
+	}
+	var d *beq.Decisions
+	if st != nil {
+		if d, err = st.Decisions(s.TitleKey, ThreadCuts(entries)); err != nil {
+			return MatchView{}, err
+		}
+	} else {
+		d = &beq.Decisions{ThreadCuts: ThreadCuts(entries)}
+	}
+	r := beq.Select(s.File, entries, Settings(cfg), d)
+	v := MatchView{Subject: s, Status: r.Status, Chosen: r.Chosen, Codec: r.Codec, Why: r.Why, Held: r.Held,
+		Ties: r.Ties, Candidates: r.Candidates, Override: d.Override, CheckedAt: time.Now().Unix()}
+	if r.Chosen != nil {
+		v.ChosenText = r.Chosen.Label()
+	}
+	return v, nil
+}
+
+// record stores the match and puts a held BEQ in the review queue; it returns true when the queue item is new
+func record(st *beqstore.Store, v MatchView) bool {
+	if st == nil {
+		return false
+	}
+	if err := st.SaveMatch(v.Subject.TitleKey, v.Subject.RatingKey, v.Subject.Title, v.Subject.Year, v); err != nil {
+		logger.GetLogger().Error("saving BEQ match", slog.Any("error", err))
+	}
+	if v.Status != beq.StatusHeld || v.Held == nil || v.Held.Hold == nil {
+		return false
+	}
+	h := v.Held.Hold
+	isNew, err := st.Enqueue(beqstore.QueueItem{
+		EntryID: v.Held.Entry.ID, Digest: v.Held.Entry.Digest, TitleKey: v.Subject.TitleKey,
+		Title: v.Subject.Title, Year: v.Subject.Year, Label: v.Held.Entry.Label(),
+		Kind: string(h.Kind), Category: string(h.Category), Text: h.Text, RelabelTo: h.RelabelTo, Ties: v.Ties,
+	})
+	if err != nil {
+		logger.GetLogger().Error("queueing held BEQ", slog.Any("error", err))
+	}
+	return isNew
+}
+
+// ---- playback ----
+
+var (
+	watcher  kodi.Watcher
+	playMu   sync.Mutex
+	lastPlay *playState
+)
+
+type playState struct {
+	subject Subject
+	mc      models.MediaContainer
+	req     models.BeqSearchRequest
+}
+
+// StopWatching ends the track-switch watch (pause, stop, a new title)
+func StopWatching() { watcher.Stop() }
+
+// Play selects and loads the BEQ for a starting (or resuming) title
+func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClient *ezbeq.BeqClient, ha *homeassistant.HomeAssistantClient, req *models.BeqSearchRequest) error {
+	log := logger.GetLoggerFromContext(ctx)
+	cfg := config.GetEZBeqConfig()
+	if !cfg.Enabled || beqClient == nil || req == nil {
+		return nil
+	}
+	StopWatching()
+	if strings.EqualFold(string(event.Metadata.Type), string(models.MediaTypeShow)) && !cfg.EnableTVBEQ {
+		unload(log, beqClient, req)
+		return nil
+	}
+	mc, err := pc.MediaData(ctx, event.Metadata.Key)
+	if err != nil {
+		unload(log, beqClient, req)
+		return fmt.Errorf("plex metadata: %w", err)
+	}
+	s := Describe(ctx, pc, &mc, cfg, event.PlayerIP, true)
+	if s.TMDB == "" {
+		s.TMDB = event.Metadata.TMDB
+		s.TitleKey = beqstore.TitleKey(s.RatingKey, s.TMDB, s.Title, s.Year)
+	}
+	if s.Year == 0 {
+		s.Year = event.Metadata.Year
+	}
+	log.Info("BEQ selection",
+		slog.String("title", s.Title), slog.String("kind", s.Kind), slog.String("track", s.Track),
+		slog.String("track_source", s.TrackFrom), slog.String("codec", s.File.Codec),
+		slog.Any("codec_alternatives", s.File.CodecAlternatives), slog.String("codec_source", s.CodecFrom),
+		slog.String("edition", s.File.Edition), slog.Any("languages", s.File.Languages), slog.String("resolution", s.File.Resolution))
+
+	err = apply(ctx, s, beqClient, ha, req, cfg, "playback")
+
+	playMu.Lock()
+	lastPlay = &playState{subject: s, mc: mc, req: *req}
+	playMu.Unlock()
+
+	if cfg.KodiFollowSwitches && s.kodi != nil && s.kodiIndex >= 0 {
+		kc := s.kodi
+		watcher.Start(kc, s.kodiIndex, 5*time.Second, 2, func(idx int) { onTrackSwitch(idx) })
+	}
+	return err
+}
+
+// apply runs the rules for the subject and acts on the result
+func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homeassistant.HomeAssistantClient, req *models.BeqSearchRequest, cfg models.EZBEQConfig, source string) error {
+	log := logger.GetLoggerFromContext(ctx)
+	st := beqstore.Get()
+	v, err := Evaluate(beqClient, st, cfg, s)
+	v.Source = source
+	if err != nil {
+		log.Warn("BEQ selection failed", slog.String("title", s.Title), slog.Any("error", err))
+		record(st, v)
+		unload(log, beqClient, req)
+		return err
+	}
+	record(st, v)
+	log.Info("BEQ selection result", slog.String("title", s.Title), slog.String("status", string(v.Status)),
+		slog.String("chosen", v.ChosenText), slog.String("why", v.Why))
+
+	switch v.Status {
+	case beq.StatusLoads, beq.StatusOverridden:
+		req.Codec = models.CodecName(v.Codec)
+		loaded, err := beqClient.LoadEntry(req, v.Chosen.ID, v.Chosen.Author, cfg.NormalInputGainDB, v.Chosen.Title)
+		if err != nil {
+			if strings.Contains(err.Error(), "Dry run") {
+				log.Info(err.Error())
+				return nil
+			}
+			unload(log, beqClient, req)
+			return err
+		}
+		if loaded {
+			notify(log, ha, cfg, fmt.Sprintf("BEQ loaded: %s (%d) · %s", s.Title, s.Year, v.ChosenText))
+		}
+	case beq.StatusHeld:
+		unload(log, beqClient, req)
+		// every play, as asked: the queue item stays until it's approved or blocked
+		notify(log, ha, cfg, fmt.Sprintf("BEQ held for review: %s (%d) · %s. Approve it in GoWatchIt.", s.Title, s.Year, holdText(v)))
+	default: // no match, never
+		if beqClient.IsProfileLoaded() {
+			unload(log, beqClient, req)
+			notify(log, ha, cfg, fmt.Sprintf("BEQ unloaded: %s (%d) · %s", s.Title, s.Year, v.Why))
+		}
+	}
+	return nil
+}
+
+func holdText(v MatchView) string {
+	if v.Held == nil || v.Held.Hold == nil {
+		return v.Why
+	}
+	switch v.Held.Hold.Kind {
+	case beq.HoldTie:
+		return v.Held.Hold.Text
+	default:
+		return v.Held.Entry.Label() + " · " + v.Held.Hold.Text
+	}
+}
+
+func notify(log *slog.Logger, ha *homeassistant.HomeAssistantClient, cfg models.EZBEQConfig, msg string) {
+	if !cfg.NotifyOnLoad || !config.IsHomeAssistantEnabled() || ha == nil {
+		log.Info("BEQ notification (not sent)", slog.String("message", msg))
+		return
+	}
+	if err := ha.SendNotification(msg); err != nil {
+		log.Error("Error sending notification to HA", slog.Any("error", err))
+	}
+}
+
+func unload(log *slog.Logger, c *ezbeq.BeqClient, req *models.BeqSearchRequest) {
+	if c == nil || req == nil || !c.IsProfileLoaded() {
+		return
+	}
+	if err := c.UnloadBeqProfile(req); err != nil {
+		log.Error("Error unloading BEQ profile", slog.Any("error", err))
+	}
+}
+
+// onTrackSwitch re-runs the selection for the new track of the title that is playing
+func onTrackSwitch(idx int) {
+	log := logger.GetLogger()
+	playMu.Lock()
+	p := lastPlay
+	playMu.Unlock()
+	if p == nil {
+		return
+	}
+	cfg := config.GetEZBeqConfig()
+	tracks := plex.AudioTracks(&p.mc)
+	if idx < 0 || idx >= len(tracks) {
+		return
+	}
+	s := p.subject
+	describeTrack(&s, tracks[idx], true, cfg, context.Background())
+	s.TrackFrom = "kodi (switched)"
+	log.Info("Audio track switched in Kodi, choosing the BEQ again", slog.String("title", s.Title), slog.String("track", s.Track))
+	beqClient, err := ezbeq.NewClient()
+	if err != nil {
+		log.Error("ezBEQ client", slog.Any("error", err))
+		return
+	}
+	ha, _ := homeassistant.NewClient()
+	req := p.req
+	if err := apply(context.Background(), s, beqClient, ha, &req, cfg, "track switch"); err != nil {
+		log.Error("BEQ after track switch", slog.Any("error", err))
+	}
+	playMu.Lock()
+	if lastPlay == p {
+		lastPlay.subject = s
+	}
+	playMu.Unlock()
+}

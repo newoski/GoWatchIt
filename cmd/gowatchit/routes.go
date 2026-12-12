@@ -18,4 +18,5 @@ func RegisterRoutes(router *gin.Engine, webhookChan chan models.Event) {
 	router.POST("/api/webhook", func(c *gin.Context) {
 		processWebhook(c.Request.Context(), webhookChan, c)
 	})
+	registerBeqRoutes(router)
 }

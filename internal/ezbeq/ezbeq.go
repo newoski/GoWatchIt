@@ -19,6 +19,7 @@ import (
 	"time"
 
 	retryablehttp "github.com/hashicorp/go-retryablehttp"
+	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/logger"
 	"github.com/iloveicedgreentea/go-plex/models"
@@ -730,7 +731,8 @@ func (c *BeqClient) LoadBeqProfileResult(m *models.BeqSearchRequest) (loaded boo
 		// get the values from catalog search
 		m.EntryID = catalog.ID
 		m.MVAdjust = catalog.MvAdjust
-		gain = AdjustMV(catalog.MvAdjust, m.MVMode, m.MVBoostScalePercent, m.MVBoostCapDB)
+		// the catalogue MV is a whole-track AVR volume change: never applied to the miniDSP (Dec 2026)
+		gain = clampGain(config.GetEZBeqConfig().NormalInputGainDB)
 		log.Info("BEQ MV adjustment",
 			slog.String("author", catalog.Author),
 			slog.Float64("catalog_mv", catalog.MvAdjust),
@@ -836,5 +838,110 @@ func (c *BeqClient) UnloadBeqProfile(m *models.BeqSearchRequest) error {
 	}
 	c.setApplied(nil)
 
+	if g := clampGain(config.GetEZBeqConfig().NormalInputGainDB); g != 0 {
+		for _, v := range m.Devices {
+			if err := c.setInputGain(v, slotsOrDefault(m.Slots), g); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+// setInputGain sets the input gains of the slots without loading anything
+func (c *BeqClient) setInputGain(device string, slots []int, gain float64) error {
+	var payload models.BeqPatchV2
+	for _, k := range slots {
+		payload.Slots = append(payload.Slots, models.SlotsV2{ID: strconv.Itoa(k), Gains: []float64{gain, gain}, Active: true, Mutes: []bool{false, false}})
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = c.makeReq(fmt.Sprintf("/api/2/devices/%s", device), body, http.MethodPatch)
+	return err
+}
+
+// SearchEntries runs an ezBEQ catalogue search and returns full entries (all fields ezBEQ has, filters included,
+// so placeholders without filters can be told apart)
+func (c *BeqClient) SearchEntries(q url.Values) ([]beq.Entry, error) {
+	if c == nil {
+		return nil, errors.New("beq client is nil")
+	}
+	res, err := c.makeReq("/api/1/search?"+q.Encode(), nil, http.MethodGet)
+	if err != nil {
+		return nil, err
+	}
+	var out []beq.Entry
+	if err := json.Unmarshal(res, &out); err != nil {
+		return nil, fmt.Errorf("ezBEQ search: %v // response: %.200s", err, string(res))
+	}
+	return out, nil
+}
+
+// LoadEntry loads a chosen catalogue entry at the given input gain (the "normal input gain": BEQ MV is never
+// applied to the miniDSP). loaded is false when exactly this entry at this gain is already live.
+func (c *BeqClient) LoadEntry(m *models.BeqSearchRequest, entryID, author string, gain float64, title string) (loaded bool, err error) {
+	if !config.IsBeqEnabled() {
+		return false, nil
+	}
+	if len(m.Devices) == 0 {
+		return false, fmt.Errorf("no ezbeq devices provided. Can't load")
+	}
+	gain = clampGain(gain)
+	m.EntryID = entryID
+	m.MVAdjust = gain
+	c.CurrentMasterVolume = gain
+	c.CurrentEntryID = entryID
+	c.CurrentMediaType = string(m.MediaType)
+	if m.DryrunMode {
+		return false, fmt.Errorf("BEQ Dry run msg - Would load %s -- codec %s -- ezbeq entry ID %s - author %s - input gain %.1f dB", title, m.Codec, entryID, author, gain)
+	}
+	m.Slots = slotsOrDefault(m.Slots)
+	if c.alreadyLoaded(entryID, author, gain, m.Devices, m.Slots) {
+		return false, nil
+	}
+	if err := c.patchSlots(m.Devices, m.Slots, entryID, gain); err != nil {
+		c.setApplied(nil)
+		return false, err
+	}
+	devKey, slotKey := appliedKey(m.Devices, m.Slots)
+	c.setApplied(&appliedProfile{entryID: entryID, gain: gain, devices: devKey, slots: slotKey})
+	return true, nil
+}
+
+func clampGain(g float64) float64 {
+	if math.IsNaN(g) || math.IsInf(g, 0) {
+		return 0
+	}
+	g = math.Max(minInputGainDB, math.Min(maxInputGainDB, g))
+	if g == 0 {
+		return 0
+	}
+	return g
+}
+
+// patchSlots sends one entry (or none, entry "") at a gain to the slots of each device
+func (c *BeqClient) patchSlots(devices []string, slots []int, entryID string, gain float64) error {
+	var payload models.BeqPatchV2
+	for _, k := range slots {
+		payload.Slots = append(payload.Slots, models.SlotsV2{
+			ID:     strconv.Itoa(k),
+			Gains:  []float64{gain, gain},
+			Active: true,
+			Mutes:  []bool{false, false},
+			Entry:  entryID,
+		})
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	for _, v := range devices {
+		if _, err := c.makeReq(fmt.Sprintf("/api/2/devices/%s", v), body, http.MethodPatch); err != nil {
+			return err
+		}
+	}
 	return nil
 }

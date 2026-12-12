@@ -85,10 +85,10 @@ func TestReloadWhenProfileOrGainDiffers(t *testing.T) {
 
 	require.True(t, load(t, f, defaultRequest(catchMeTMDB, "DTS-HD MA 5.1")))
 
-	// MV setting changed: same BEQ, different gain
+	// MV settings no longer change the gain (MV is never applied): same BEQ, same gain, no reload
 	m := defaultRequest(catchMeTMDB, "DTS-HD MA 5.1")
 	m.MVMode = models.MVModeOff
-	assert.True(t, load(t, f, m))
+	assert.False(t, load(t, f, m))
 	assert.Equal(t, []float64{0, 0}, f.lastGains(t, "master"))
 
 	// another title
@@ -99,7 +99,7 @@ func TestReloadWhenProfileOrGainDiffers(t *testing.T) {
 	m = defaultRequest("999", "DTS-HD MA 5.1")
 	m.Slots = []int{2}
 	assert.True(t, load(t, f, m))
-	assert.Equal(t, 4, f.patchCount(), "initial, gain change, other title, other slot")
+	assert.Equal(t, 3, f.patchCount(), "initial, other title, other slot")
 }
 
 func TestDeviceStatusGainFormats(t *testing.T) {

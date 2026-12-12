@@ -318,3 +318,15 @@ func GetEZBeqMVPolicy() (mode string, boostScalePercent, boostCapDB float64) {
 	}
 	return config.EffectiveMVMode(), config.MVBoostScalePercent, config.MVBoostCapDB
 }
+
+// GetEZBeqConfig returns the whole ezBEQ config; on a load error the returned config has the safe defaults of
+// a fresh install for the selection settings (holds on, exact detection on, input gain 0 dB)
+func GetEZBeqConfig() models.EZBEQConfig {
+	var c models.EZBEQConfig
+	if err := globalConfig.LoadConfig(context.Background(), &c); err != nil {
+		logger.Error("Failed to load EZBEQ config", "error", err)
+		return models.EZBEQConfig{HoldAICreated: true, AutoApproveThreadCuts: true, ExactCodecDetection: true,
+			KodiTrackLookup: true, KodiFollowSwitches: true}
+	}
+	return c
+}

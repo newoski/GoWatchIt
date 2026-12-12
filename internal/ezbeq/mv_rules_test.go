@@ -129,9 +129,10 @@ func TestLoadCatchMeIfYouCanDefaults(t *testing.T) {
 	m := defaultRequest(catchMeTMDB, "DTS-HD MA 5.1")
 	require.NoError(t, c.LoadBeqProfile(m))
 
-	assert.Equal(t, []float64{3, 3}, f.lastGains(t, "master"), "+8 dB at 50 % = +4, capped to +3")
+	// Dec 2026: the catalogue MV is a whole-track AVR change, never applied to the miniDSP
+	assert.Equal(t, []float64{0, 0}, f.lastGains(t, "master"), "+8 dB MV is not applied")
 	assert.Equal(t, "cmiyc", f.lastEntry(t, "master"))
-	assert.Equal(t, 3.0, c.CurrentMasterVolume, "cache must hold the ADJUSTED gain")
+	assert.Equal(t, 0.0, c.CurrentMasterVolume, "cache holds the gain actually sent")
 	assert.Equal(t, "cmiyc", c.CurrentEntryID)
 	assert.Equal(t, 8.0, m.MVAdjust, "request keeps the catalog value for reference")
 }
@@ -169,7 +170,7 @@ func TestLoadCutsOnly(t *testing.T) {
 	m = defaultRequest("999", "DTS-HD MA 5.1")
 	m.MVMode = models.MVModeCutsOnly
 	require.NoError(t, c.LoadBeqProfile(m))
-	assert.Equal(t, []float64{-4, -4}, f.lastGains(t, "master"))
+	assert.Equal(t, []float64{0, 0}, f.lastGains(t, "master"), "cuts are not applied either")
 }
 
 func TestLegacyToggleMapsToMode(t *testing.T) {
@@ -325,10 +326,10 @@ func TestResumeUsesAdjustedGainWithoutRescaling(t *testing.T) {
 	m.EntryID = c.CurrentEntryID
 	m.MVAdjust = c.CurrentMasterVolume
 	require.NoError(t, c.LoadBeqProfile(m))
-	assert.Equal(t, []float64{3, 3}, f.lastGains(t, "master"))
+	assert.Equal(t, []float64{0, 0}, f.lastGains(t, "master"))
 	assert.Equal(t, "cmiyc", f.lastEntry(t, "master"))
 	assert.Equal(t, 1, f.searchCount(), "resume must not search again")
-	assert.Equal(t, 3.0, c.CurrentMasterVolume)
+	assert.Equal(t, 0.0, c.CurrentMasterVolume)
 }
 
 func TestResumeWithZeroAdjustedGainSkipsSearch(t *testing.T) {
@@ -361,7 +362,7 @@ func TestResumeWithoutEntryFallsBackToSearch(t *testing.T) {
 	m.MVAdjust = 99     // must be ignored
 	require.NoError(t, c.LoadBeqProfile(m))
 	assert.Equal(t, 1, f.searchCount())
-	assert.Equal(t, []float64{3, 3}, f.lastGains(t, "master"))
+	assert.Equal(t, []float64{0, 0}, f.lastGains(t, "master"))
 }
 
 // ---- settings -> request ----

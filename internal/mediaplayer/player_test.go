@@ -137,7 +137,8 @@ func TestPlayThenResumeGivesOneLoadAndOneNotification(t *testing.T) {
 	assert.Empty(t, e.f.Deletes(), "no unload in between")
 	assert.Len(t, e.ha.messages(), 1, "one notification")
 	assert.Contains(t, e.ha.messages()[0], "BEQ Profile")
-	assert.Equal(t, []float64{3, 3}, e.f.Patches()[0].Slots[0].Gains)
+	// the catalogue MV (+3 here) is never applied to the miniDSP: input gain stays at the normal 0 dB
+	assert.Equal(t, []float64{0, 0}, e.f.Patches()[0].Slots[0].Gains)
 }
 
 func TestPauseResumeNotifiesUnloadAndLoad(t *testing.T) {
@@ -169,7 +170,7 @@ func TestNewTitleReplacesPrevious(t *testing.T) {
 	p := e.f.Patches()
 	require.Len(t, p, 2)
 	assert.Equal(t, "other", p[1].Slots[0].Entry)
-	assert.Equal(t, []float64{-2, -2}, p[1].Slots[0].Gains)
+	assert.Equal(t, []float64{0, 0}, p[1].Slots[0].Gains, "MV is not applied")
 	assert.Len(t, e.ha.messages(), 2)
 }
 

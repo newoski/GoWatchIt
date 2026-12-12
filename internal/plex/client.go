@@ -383,6 +383,10 @@ func (c *PlexClient) makePlexReq(ctx context.Context, path string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
+	// a token is only needed when Plex doesn't trust GoWatchIt's address (and never for the player's port)
+	if t := strings.TrimSpace(config.GetPlexToken()); t != "" && !strings.Contains(path, "playback") {
+		req.Header.Set("X-Plex-Token", t)
+	}
 	// "X-Plex-Target-Client-Identifier"
 	log.Debug("Plex: sending request",
 		slog.String("url", u.String()),

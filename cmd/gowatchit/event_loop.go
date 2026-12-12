@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/ezbeq"
 	"github.com/iloveicedgreentea/go-plex/internal/homeassistant"
@@ -126,8 +127,8 @@ func eventHandler(ctx context.Context, c <-chan models.Event) {
 			// Get edition
 			edition, err := client.GetEdition(eventCtx, &payload)
 			if err != nil {
-				log.Error("Error getting edition", slog.Any("error", err))
-				return
+				log.Warn("Error getting edition", slog.Any("error", err))
+				edition = models.EditionUnknown
 			}
 
 			// get codec
@@ -155,10 +156,12 @@ func eventHandler(ctx context.Context, c <-chan models.Event) {
 			// }
 			// }
 			// TODO: use config to get which kind of codec but insice this func
+			// the original codec guess: only used if the new selection can't run (not Plex); the new selection
+			// reads the playing track itself
 			codec, err := client.GetAudioCodec(eventCtx, &payload)
 			if err != nil {
-				log.Error("Error getting codec", slog.Any("error", err))
-				return
+				log.Warn("Original codec logic found no codec", slog.Any("error", err))
+				codec = ""
 			}
 			var searchRequest *models.BeqSearchRequest
 			if beqClient != nil {
@@ -176,7 +179,7 @@ func eventHandler(ctx context.Context, c <-chan models.Event) {
 			}
 
 			// Route event with a copy of the payload
-			eventRouter(eventCtx, &p, &wg, beqClient, homeAssistantClient, searchRequest)
+			eventRouter(eventCtx, &p, &wg, client, beqClient, homeAssistantClient, searchRequest)
 		}(payload)
 
 		// Wait for all goroutines to complete before processing the next event
@@ -185,28 +188,32 @@ func eventHandler(ctx context.Context, c <-chan models.Event) {
 	}
 }
 
-func eventRouter(ctx context.Context, event *models.Event, wg *sync.WaitGroup, beqClient *ezbeq.BeqClient, homeAssistantClient *homeassistant.HomeAssistantClient, searchRequest *models.BeqSearchRequest) {
+func eventRouter(ctx context.Context, event *models.Event, wg *sync.WaitGroup, client mediaplayer.MediaAPIClient, beqClient *ezbeq.BeqClient, homeAssistantClient *homeassistant.HomeAssistantClient, searchRequest *models.BeqSearchRequest) {
 	log := logger.GetLoggerFromContext(ctx)
 	switch event.Action {
-	case models.ActionPlay:
+	case models.ActionPlay, models.ActionResume:
+		// Plex: the new BEQ selection (rules, review queue, Kodi playing track); anything else: the original path
+		if pc, ok := client.(*plex.PlexClient); ok {
+			if err := beqflow.Play(ctx, event, pc, beqClient, homeAssistantClient, searchRequest); err != nil {
+				log.Error("Error handling play event", slog.Any("error", err))
+			}
+			return
+		}
 		err := mediaplayer.HandlePlay(ctx, event, wg, beqClient, homeAssistantClient, searchRequest)
 		if err != nil {
 			log.Error("Error handling play event", slog.Any("error", err))
 		}
 	case models.ActionPause:
+		beqflow.StopWatching()
 		err := mediaplayer.HandlePause(ctx, event, wg, beqClient, homeAssistantClient, searchRequest)
 		if err != nil {
 			log.Error("Error handling pause event", slog.Any("error", err))
 		}
 	case models.ActionStop:
+		beqflow.StopWatching()
 		err := mediaplayer.HandleStop(ctx, event, wg, beqClient, homeAssistantClient, searchRequest)
 		if err != nil {
 			log.Error("Error handling stop event", slog.Any("error", err))
-		}
-	case models.ActionResume:
-		err := mediaplayer.HandleResume(ctx, event, wg, beqClient, homeAssistantClient, searchRequest)
-		if err != nil {
-			log.Error("Error handling resume event", slog.Any("error", err))
 		}
 	case models.ActionScrobble:
 		log.Debug("Scrobble event received")

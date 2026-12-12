@@ -1,0 +1,397 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/iloveicedgreentea/go-plex/internal/beq"
+	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
+	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/logger"
+)
+
+// BEQ review queue, fixes, overrides and current matches
+
+func registerBeqRoutes(r *gin.Engine) {
+	g := r.Group("/api/beq")
+	g.GET("/matches", beqMatches)
+	g.GET("/scan", func(c *gin.Context) { c.JSON(http.StatusOK, beqflow.ScanState()) })
+	g.POST("/scan", beqStartScan)
+	g.POST("/recheck", beqRecheck)
+	g.GET("/queue", beqQueue)
+	g.POST("/queue/approve", beqApprove)
+	g.POST("/queue/block", beqBlock)
+	g.POST("/queue/approve-recommended", beqApproveRecommended)
+	g.GET("/decisions", beqDecisions)
+	g.DELETE("/decisions/:entry", beqUndecide)
+	g.GET("/fixes", beqFixes)
+	g.POST("/fixes", beqAddFix)
+	g.POST("/fixes/:id", beqSetFix)
+	g.DELETE("/fixes/:id", beqDeleteFix)
+	g.POST("/override", beqOverride)
+}
+
+func store(c *gin.Context) *beqstore.Store {
+	st := beqstore.Get()
+	if st == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "BEQ store not initialised"})
+	}
+	return st
+}
+
+func fail(c *gin.Context, code int, err error) {
+	c.JSON(code, gin.H{"error": err.Error()})
+}
+
+func beqMatches(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	rows, err := st.Matches()
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, rows)
+}
+
+func beqStartScan(c *gin.Context) {
+	if err := beqflow.StartScan(); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, beqflow.ErrScanRunning) {
+			code = http.StatusConflict
+		}
+		fail(c, code, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, beqflow.ScanState())
+}
+
+type titleRef struct {
+	TitleKey  string `json:"titleKey"`
+	RatingKey string `json:"ratingKey"`
+}
+
+func ratingKeyOf(t titleRef) string {
+	if t.RatingKey != "" {
+		return t.RatingKey
+	}
+	return strings.TrimPrefix(t.TitleKey, "plex:")
+}
+
+func beqRecheck(c *gin.Context) {
+	var t titleRef
+	if err := c.ShouldBindJSON(&t); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	v, err := beqflow.Recheck(c.Request.Context(), ratingKeyOf(t))
+	if err != nil {
+		fail(c, http.StatusBadGateway, err)
+		return
+	}
+	c.JSON(http.StatusOK, v)
+}
+
+// recheckQuietly refreshes a title's match after a decision; failures only get logged
+func recheckQuietly(titleKey string) {
+	if !strings.HasPrefix(titleKey, "plex:") {
+		return
+	}
+	go func() {
+		if _, err := beqflow.Recheck(context.Background(), strings.TrimPrefix(titleKey, "plex:")); err != nil {
+			logger.GetLogger().Warn("BEQ recheck after a decision failed", "error", err)
+		}
+	}()
+}
+
+func beqQueue(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	items, err := st.Queue(c.Query("status"))
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, items)
+}
+
+type decideReq struct {
+	EntryID  string `json:"entryId"`
+	Digest   string `json:"digest"`
+	TitleKey string `json:"titleKey"`
+	// for a tie: the entry picked (one of the item's ties)
+	PickID string `json:"pickId"`
+}
+
+// beqApprove approves a held BEQ. A blank BEQ for an edition file becomes a relabel fix; a tie approves the
+// picked entry; an updated pin moves the pin to the new version.
+func beqApprove(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var r decideReq
+	if err := c.ShouldBindJSON(&r); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	it, err := st.QueueItemFor(r.EntryID, r.Digest, r.TitleKey)
+	if err != nil || it == nil {
+		fail(c, http.StatusNotFound, errors.New("queue item not found"))
+		return
+	}
+	entry := beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}
+	switch beq.HoldKind(it.Kind) {
+	case beq.HoldBlankEdition:
+		if _, err := st.AddFix(beqstore.FixRow{EntryID: it.EntryID, Kind: string(beq.FixRelabel), Value: it.RelabelTo,
+			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue"}); err != nil {
+			fail(c, http.StatusInternalServerError, err)
+			return
+		}
+		err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+	case beq.HoldTie:
+		pick := r.PickID
+		if pick == "" {
+			pick = it.EntryID
+		}
+		found := false
+		for _, t := range it.Ties {
+			if t.ID == pick {
+				entry, found = t, true
+			}
+		}
+		if !found {
+			fail(c, http.StatusBadRequest, errors.New("pick one of the tied BEQs"))
+			return
+		}
+		if err = st.Decide(entry, true, entry.Label()); err == nil {
+			err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+		}
+	case beq.HoldPinUpdated:
+		err = st.SetOverride(beqstore.OverrideRow{TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
+			Digest: it.Digest, Title: it.Title, Label: it.Label})
+		if err == nil {
+			err = st.SetQueueStatus(it.EntryID, it.Digest, "approved")
+		}
+	default:
+		err = st.Decide(entry, true, it.Label)
+	}
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	recheckQuietly(it.TitleKey)
+	c.JSON(http.StatusOK, gin.H{"message": "approved"})
+}
+
+func beqBlock(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var r decideReq
+	if err := c.ShouldBindJSON(&r); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	it, err := st.QueueItemFor(r.EntryID, r.Digest, r.TitleKey)
+	if err != nil || it == nil {
+		fail(c, http.StatusNotFound, errors.New("queue item not found"))
+		return
+	}
+	if err := st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, false, it.Label); err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	recheckQuietly(it.TitleKey)
+	c.JSON(http.StatusOK, gin.H{"message": "blocked"})
+}
+
+// warnings that only inform (an MV figure, a bit rate, a filter depth): safe to approve in one go
+var informational = regexp.MustCompile(`(?i)^author warning:\s*(\+?-?\d+(\.\d+)?\s*mv|bit rate:|--?filter hits)`)
+
+func beqApproveRecommended(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	items, err := st.Queue("pending")
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	n := 0
+	for _, it := range items {
+		if it.Kind != string(beq.HoldWarning) || !informational.MatchString(strings.TrimSpace(it.Text)) {
+			continue
+		}
+		if err := st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, true, it.Label); err != nil {
+			fail(c, http.StatusInternalServerError, err)
+			return
+		}
+		recheckQuietly(it.TitleKey)
+		n++
+	}
+	c.JSON(http.StatusOK, gin.H{"approved": n})
+}
+
+func beqDecisions(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	rows, err := st.DecisionRows()
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, rows)
+}
+
+func beqUndecide(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	if err := st.Undecide(c.Param("entry")); err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "removed"})
+}
+
+func beqFixes(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	rows, err := st.Fixes()
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, rows)
+}
+
+func beqAddFix(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var f beqstore.FixRow
+	if err := c.ShouldBindJSON(&f); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	switch beq.FixKind(f.Kind) {
+	case beq.FixRelabel, beq.FixExtraCodec:
+		if strings.TrimSpace(f.Value) == "" {
+			fail(c, http.StatusBadRequest, errors.New("a relabel or extra codec fix needs a value"))
+			return
+		}
+	case beq.FixExclude:
+	default:
+		fail(c, http.StatusBadRequest, errors.New("kind must be relabel, exclude or extra_codec"))
+		return
+	}
+	if strings.TrimSpace(f.EntryID) == "" {
+		fail(c, http.StatusBadRequest, errors.New("entryId is required"))
+		return
+	}
+	f.Enabled = true
+	id, err := st.AddFix(f)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"id": id})
+}
+
+func beqSetFix(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	if err := st.SetFixEnabled(id, body.Enabled); err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "saved"})
+}
+
+func beqDeleteFix(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	if err := st.DeleteFix(id); err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "deleted"})
+}
+
+// beqOverride sets "Use this BEQ instead", "Never load a BEQ" or back to automatic for a title.
+// Pinning a BEQ also approves it (it was the user's own choice).
+func beqOverride(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var o beqstore.OverrideRow
+	if err := c.ShouldBindJSON(&o); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	switch beq.OverrideMode(o.Mode) {
+	case beq.OverrideAuto, beq.OverrideNever:
+	case beq.OverridePin:
+		if o.EntryID == "" || o.Digest == "" {
+			fail(c, http.StatusBadRequest, errors.New("pick the BEQ to use"))
+			return
+		}
+		if err := st.Decide(beq.Entry{ID: o.EntryID, Digest: o.Digest, Title: o.Title}, true, o.Label); err != nil {
+			fail(c, http.StatusInternalServerError, err)
+			return
+		}
+	default:
+		fail(c, http.StatusBadRequest, errors.New("mode must be '', pin or never"))
+		return
+	}
+	if o.TitleKey == "" {
+		fail(c, http.StatusBadRequest, errors.New("titleKey is required"))
+		return
+	}
+	if err := st.SetOverride(o); err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	recheckQuietly(o.TitleKey)
+	c.JSON(http.StatusOK, gin.H{"message": "saved"})
+}

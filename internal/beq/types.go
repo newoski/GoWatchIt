@@ -24,6 +24,7 @@ type Entry struct {
 	Digest      string    `json:"digest"`
 	MV          FlexFloat `json:"mv"`
 	TMDB        string    `json:"theMovieDB"`
+	AVS         string    `json:"avs"` // the AVS forum post the BEQ was published in
 	ContentType string    `json:"content_type"`
 	Season      string    `json:"season"`
 	Episodes    string    `json:"episode"`
