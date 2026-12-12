@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/iloveicedgreentea/go-plex/models"
@@ -106,7 +107,10 @@ func (c *PlexClient) MovieLibraryItems(ctx context.Context) ([]LibraryItem, erro
 
 // episodeFile matches episode files kept as movies, e.g. "Agatha.All.Along.101.Seekest.Thou.the.Road...mkv":
 // show name, then season and two-digit episode in one number
-var episodeFile = regexp.MustCompile(`^(.+?)[. _-](\d{1,2})(\d{2})[. _-]`)
+var episodeFile = regexp.MustCompile(`^([^ ]+?)\.(\d{1,2})(\d{2})\.`)
+
+// a year in the show name, "Hawkeye.(2021).103..."
+var showYear = regexp.MustCompile(`\s*\(\d{4}\)\s*`)
 
 // EpisodeFromFileName returns show, season and episode for a "Show.101.Title" file name
 func EpisodeFromFileName(path string) (show string, season, episode int, ok bool) {
@@ -122,17 +126,18 @@ func EpisodeFromFileName(path string) (show string, season, episode int, ok bool
 	if len(m[2]+m[3]) == 4 {
 		return "", 0, 0, false
 	}
-	fmt.Sscan(m[2], &season)
-	fmt.Sscan(m[3], &episode)
+	// Atoi, not Sscan: Sscan reads "08" as a (bad) octal number
+	season, _ = strconv.Atoi(m[2])
+	episode, _ = strconv.Atoi(m[3])
 	if season == 0 || episode == 0 {
 		return "", 0, 0, false
 	}
-	show = strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(m[1]))
+	show = strings.TrimSpace(showYear.ReplaceAllString(strings.NewReplacer(".", " ", "_", " ").Replace(m[1]), " "))
 	return show, season, episode, true
 }
 
 // postCredits matches post-credits clips kept as movies ("Iron Man Post Credits Scene")
-var postCredits = regexp.MustCompile(`(?i)\s*[-:(]?\s*(post|mid|end)[- ]?credits?( scenes?)?\)?\s*$`)
+var postCredits = regexp.MustCompile(`(?i)\s*[-:(]?\s*(post|mid|end)[- ]?credits?( scenes?)?(\s*#\d+(\s*-\s*\d+)?)?\)?\s*$`)
 
 // ParentOfClip returns the film title of a post-credits clip, or "" when the title isn't one
 func ParentOfClip(title string) string {

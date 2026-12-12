@@ -69,3 +69,35 @@ func TestPlexTrackAndLanguages(t *testing.T) {
 		t.Error("resolution")
 	}
 }
+
+func TestEpisodeAndClipNames(t *testing.T) {
+	cases := []struct {
+		file       string
+		show       string
+		season, ep int
+		ok         bool
+	}{
+		{"Agatha.All.Along.108.Follow.Me.My.Friend.WEB-DL.2160p.mkv", "Agatha All Along", 1, 8, true},
+		{"I.Am.Groot.101.Groot's.First.Steps.WEB-DL.2160p.mkv", "I Am Groot", 1, 1, true},
+		{"/Tower/Movies/Blade Runner 2049 (2017) Remux.mkv", "", 0, 0, false},
+		{"Movie.Name.2019.1080p.mkv", "", 0, 0, false},
+		{"U-571 (2000) Remux 2160p HDR DTS-HD MA 5.1.mkv", "", 0, 0, false},
+		{"Hawkeye.(2021).103.Echoes.BluRay.2160p.Remux.mkv", "Hawkeye", 1, 3, true},
+	}
+	for _, c := range cases {
+		s, se, ep, ok := EpisodeFromFileName(c.file)
+		if ok != c.ok || s != c.show || se != c.season || ep != c.ep {
+			t.Errorf("%s: %q %d %d %v", c.file, s, se, ep, ok)
+		}
+	}
+	for title, want := range map[string]string{
+		"Iron Man Post Credits Scene":                            "Iron Man",
+		"Captain America Civil War Post Credits Scene #2":        "Captain America Civil War",
+		"Guardians of the Galaxy Vol 2 Post Credits Scenes #1-5": "Guardians of the Galaxy Vol 2",
+		"Iron Man": "",
+	} {
+		if got := ParentOfClip(title); got != want {
+			t.Errorf("%q: %q, want %q", title, got, want)
+		}
+	}
+}

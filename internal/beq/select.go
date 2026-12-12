@@ -2,6 +2,7 @@ package beq
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -261,10 +262,15 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	// TV: season and episode
 	episodeRank := 0
 	if file.Season > 0 && e.Season != "" {
-		if sn, err := strconv.Atoi(strings.TrimSpace(e.Season)); err == nil && sn != file.Season {
+		sn, seasonEps, ok := parseSeason(e.Season)
+		if ok && sn != file.Season {
 			return fmt.Sprintf("made for season %d", sn), false, nil, nil
 		}
-		if eps := parseEpisodes(e.Episodes); len(eps) > 0 {
+		eps := parseEpisodes(e.Episodes)
+		for n := range seasonEps {
+			eps[n] = true
+		}
+		if len(eps) > 0 {
 			if file.Episode > 0 && !eps[file.Episode] {
 				return "made for other episodes", false, nil, nil
 			}
@@ -364,8 +370,22 @@ func threadConfirms(d *Decisions, e *Entry, fileCut map[string]bool) bool {
 	return false
 }
 
+// seasonField reads the catalogue's season field: "1", "02", "02E01", "1E1, 3-5", "01E03-E05", "S01E02",
+// "2 -- Episodes 1-3"
+var seasonField = regexp.MustCompile(`(?i)^\s*s?(\d+)\s*(?:(?:e|--\s*episodes?)\s*(.+?))?\s*$`)
+
+func parseSeason(s string) (season int, eps map[int]bool, ok bool) {
+	m := seasonField.FindStringSubmatch(s)
+	if m == nil {
+		return 0, nil, false
+	}
+	season, _ = strconv.Atoi(m[1])
+	return season, parseEpisodes(m[2]), true
+}
+
 func parseEpisodes(s string) map[int]bool {
 	out := map[int]bool{}
+	s = strings.NewReplacer("E", "", "e", "").Replace(s)
 	for _, p := range strings.Split(s, ",") {
 		p = strings.TrimSpace(p)
 		if p == "" {

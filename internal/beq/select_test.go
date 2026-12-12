@@ -366,3 +366,34 @@ func TestTVEpisodes(t *testing.T) {
 		t.Fatalf("season-wide: %v", r.Chosen.ID)
 	}
 }
+
+func TestSeasonField(t *testing.T) {
+	cases := map[string]struct {
+		season int
+		eps    []int
+	}{
+		"1": {1, nil}, "02": {2, nil}, "02E01": {2, []int{1}}, "1E1, 3-5": {1, []int{1, 3, 4, 5}},
+		"01E03-E05": {1, []int{3, 4, 5}}, "S01E02": {1, []int{2}}, "2 -- Episodes 1-3": {2, []int{1, 2, 3}},
+	}
+	for in, want := range cases {
+		s, eps, ok := parseSeason(in)
+		if !ok || s != want.season || len(eps) != len(want.eps) {
+			t.Errorf("%q: %d %v %v", in, s, eps, ok)
+			continue
+		}
+		for _, n := range want.eps {
+			if !eps[n] {
+				t.Errorf("%q: missing episode %d", in, n)
+			}
+		}
+	}
+	// Loki season 1 Atmos: remixmark's season 2 episode BEQs don't apply; kaelaria's season 1 does
+	es := []Entry{
+		{ID: "r1", Author: "remixmark", AudioTypes: []string{"Atmos"}, Season: "02E01", ContentType: "TV"},
+		{ID: "k1", Author: "kaelaria", AudioTypes: []string{"Atmos", "DD+ Atmos"}, Season: "01", ContentType: "TV"},
+	}
+	r := Select(File{Codec: "Atmos", Languages: english(), Season: 1, Episode: 3}, es, defaultSettings(), nil)
+	if r.Status != StatusLoads || r.Chosen.ID != "k1" {
+		t.Fatalf("got %s %v", r.Status, r.Chosen)
+	}
+}

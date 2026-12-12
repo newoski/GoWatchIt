@@ -233,7 +233,8 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 		}
 		out := []beq.Entry{}
 		for _, e := range all {
-			if sameTitle(e.Title, s.Parent) && (s.Year == 0 || int(e.Year) == s.Year) && !strings.EqualFold(e.ContentType, "TV") {
+			// clips often have no year in Plex; with one, allow a year either side (release vs production year)
+			if sameTitle(e.Title, s.Parent) && (s.Year == 0 || abs(int(e.Year)-s.Year) <= 1) && !strings.EqualFold(e.ContentType, "TV") {
 				out = append(out, e)
 			}
 		}
@@ -504,4 +505,11 @@ func onTrackSwitch(idx int) {
 		lastPlay.subject = s
 	}
 	playMu.Unlock()
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }
