@@ -163,11 +163,15 @@ func (f *fileIndex) lookup(st *beqstore.Store, name string) (fileItem, bool) {
 // kodiFileName: the file name of what Kodi plays ("" for streams and add-on paths without a file)
 func kodiFileName(file string) string {
 	k := strings.TrimSpace(file)
-	if i := strings.IndexAny(k, "?#"); i >= 0 {
-		k = k[:i]
-	}
-	if u, err := url.PathUnescape(k); err == nil {
-		k = u
+	// only URLs (plugin://, http://) carry a query and percent-escapes; a file path (nfs://, smb://, /storage)
+	// is literal, and names like "Post-Credits Scene #1" or "100% Wolf" must stay whole
+	if l := strings.ToLower(k); strings.HasPrefix(l, "plugin://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
+		if i := strings.IndexAny(k, "?#"); i >= 0 {
+			k = k[:i]
+		}
+		if u, err := url.PathUnescape(k); err == nil {
+			k = u
+		}
 	}
 	b := baseName(k)
 	if !mediaExt.MatchString(strings.ToLower(b)) {
@@ -176,23 +180,33 @@ func kodiFileName(file string) string {
 	return b
 }
 
+// lookupKodiFile finds the Plex item for the file Kodi plays: by its literal name, then, for a path that
+// looks %-escaped, by the unescaped name
+func lookupKodiFile(st *beqstore.Store, file string) (fileItem, bool) {
+	name := kodiFileName(file)
+	if name == "" {
+		return fileItem{}, false
+	}
+	if found, ok := files.lookup(st, name); ok {
+		return found, true
+	}
+	if u, err := url.PathUnescape(name); err == nil && u != name {
+		return files.lookup(st, u)
+	}
+	return fileItem{}, false
+}
+
 // fastStartEvent turns what Kodi started into a play event, or false when it can't be matched to a Plex item
 func fastStartEvent(st *beqstore.Store, file, host string) (models.Event, bool) {
 	ev := models.Event{Action: models.ActionPlay, EventType: models.EventTypePlex, PlayerIP: host, FastStart: true}
 	var it fileItem
 	if m := plexIDParam.FindStringSubmatch(file); m != nil {
 		it.RatingKey = m[1]
-		if name := kodiFileName(file); name != "" {
-			if found, ok := files.lookup(st, name); ok && found.RatingKey == it.RatingKey {
-				it = found
-			}
+		if found, ok := lookupKodiFile(st, file); ok && found.RatingKey == it.RatingKey {
+			it = found
 		}
 	} else {
-		name := kodiFileName(file)
-		if name == "" {
-			return ev, false
-		}
-		found, ok := files.lookup(st, name)
+		found, ok := lookupKodiFile(st, file)
 		if !ok {
 			return ev, false
 		}

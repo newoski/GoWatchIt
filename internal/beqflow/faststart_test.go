@@ -35,6 +35,14 @@ func TestFastStartEventMatching(t *testing.T) {
 	if !ok || ev.Metadata.Key != "/library/metadata/23533" || ev.Metadata.Type != models.MediaTypeShow {
 		t.Fatalf("episode: %v %+v", ok, ev)
 	}
+	c := MatchView{Subject: Subject{TitleKey: "plex:32188", RatingKey: "32188", Title: "Ant Man and the Wasp Post Credits Scene #1", Kind: KindClip,
+		FileName: "Ant-Man and the Wasp Post-Credits Scene #1 (2018) Remux 2160p HDR Atmos TrueHD.mkv"}, Status: beq.StatusLoads, CheckedAt: time.Now().Unix()}
+	record(st, c)
+	files = fileIndex{}
+	ev, ok = fastStartEvent(st, "nfs://Tower/mnt/user/Movies/Marvel Cinematic Universe Collection (The Infinity Saga)/Post-Credits Scenes/Ant-Man and the Wasp Post-Credits Scene #1 (2018)/Ant-Man and the Wasp Post-Credits Scene #1 (2018) Remux 2160p HDR Atmos TrueHD.mkv", "h")
+	if !ok || ev.Metadata.Key != "/library/metadata/32188" {
+		t.Fatalf("file name with #: %v %+v", ok, ev)
+	}
 	ev, ok = fastStartEvent(st, "plugin://plugin.video.plexkodiconnect/movies/?plex_id=555&plex_type=movie&mode=play", "h")
 	if !ok || ev.Metadata.Key != "/library/metadata/555" {
 		t.Fatalf("add-on path: %v %+v", ok, ev)
@@ -204,5 +212,22 @@ func TestFastStartBacksOff(t *testing.T) {
 	<-done
 	if n := k.asked.Load() - before; n > 1 {
 		t.Fatalf("asked a silent Kodi %d times", n)
+	}
+}
+
+// file paths are literal: "#" and "%" are part of the name; only URLs lose their query and escapes
+func TestKodiFileNameKeepsHashAndPercent(t *testing.T) {
+	cases := map[string]string{
+		"nfs://Tower/mnt/user/Movies/Post-Credits Scenes/Ant-Man and the Wasp Post-Credits Scene #1 (2018)/Ant-Man and the Wasp Post-Credits Scene #1 (2018) Remux 2160p HDR Atmos TrueHD.mkv": "Ant-Man and the Wasp Post-Credits Scene #1 (2018) Remux 2160p HDR Atmos TrueHD.mkv",
+		"smb://nas/Movies/100% Wolf (2020)/100% Wolf (2020).mkv":                                "100% Wolf (2020).mkv",
+		"/storage/emulated/0/Movies/Se7en #2.mp4":                                               "Se7en #2.mp4",
+		"http://192.168.50.233:32400/library/parts/1/file%20name.mkv?X-Plex-Token=abc#frag":     "file name.mkv",
+		"plugin://plugin.video.plexkodiconnect/movies/Ant%20Man%20%231.mkv?plex_id=1&mode=play": "Ant Man #1.mkv",
+		"nfs://Tower/mnt/user/Movies/Not A Video/readme.txt":                                    "",
+	}
+	for in, want := range cases {
+		if got := kodiFileName(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }
