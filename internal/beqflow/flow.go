@@ -187,7 +187,7 @@ func classify(s *Subject, mc *models.MediaContainer, cfg models.EZBEQConfig, log
 		log.Error("Media folders setting is not valid, deciding by file name", slog.Any("error", err))
 	} else if f, ok := plex.MatchFolder(path, folders); ok {
 		folderType = f.Type
-		where = fmt.Sprintf("in %s (a %s folder)", f.Path, f.Type)
+		where = fmt.Sprintf("in %s (a %s folder)", f.Path, map[string]string{plex.FolderMovies: "Movies only", plex.FolderTV: "TV only", plex.FolderBoth: "Movies and TV"}[f.Type])
 	}
 	pats, err := plex.Patterns(cfg.EpisodeFilePatterns, plex.DefaultEpisodeFilePatterns)
 	if err != nil {

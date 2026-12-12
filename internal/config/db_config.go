@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -78,7 +79,9 @@ func (c *Config) LoadConfig(ctx context.Context, cfg interface{}) error {
 	err := c.db.QueryRowContext(ctx, query).Scan(scanDest...)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			log.Debug("No configuration found in table", "table", tableName)
+			// nothing saved yet (fresh install): use each setting's declared default, not Go's zero values
+			log.Debug("No configuration found in table, using defaults", "table", tableName)
+			applyDefaults(v)
 			return nil
 		}
 		return fmt.Errorf("failed to scan row: %v", err)
@@ -167,4 +170,32 @@ func GetConfig() *Config {
 func ResetConfig() {
 	globalConfig = nil
 	once = sync.Once{}
+}
+
+// applyDefaults sets each field that has a `default` struct tag (the same value the database column gets) on a
+// config that has never been saved
+func applyDefaults(v reflect.Value) {
+	t := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		d, ok := t.Field(i).Tag.Lookup("default")
+		if !ok {
+			continue
+		}
+		d = strings.Trim(strings.TrimSpace(d), "'")
+		f := v.Field(i)
+		switch f.Kind() {
+		case reflect.String:
+			f.SetString(d)
+		case reflect.Bool:
+			f.SetBool(d == "1" || strings.EqualFold(d, "true"))
+		case reflect.Int, reflect.Int64, reflect.Int32:
+			if n, err := strconv.ParseInt(d, 10, 64); err == nil {
+				f.SetInt(n)
+			}
+		case reflect.Float64, reflect.Float32:
+			if n, err := strconv.ParseFloat(d, 64); err == nil {
+				f.SetFloat(n)
+			}
+		}
+	}
 }
