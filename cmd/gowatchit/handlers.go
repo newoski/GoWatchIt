@@ -33,6 +33,7 @@ func processWebhook(ctx context.Context, eventChan chan models.Event, c *gin.Con
 	// ignored webhooks are not queued; duplicates are dropped; a waiting event is only dropped when the queue is full
 	if enqueueEvent(log, eventChan, event) == "queued" {
 		beqflow.WebhookArrived(event.Action) // the Kodi backstop stands down at once (see beqflow)
+		beqflow.NotePlayer(event.PlayerIP)   // fast start uses it when Kodi's address is blank
 	}
 
 	c.JSON(200, gin.H{"message": "Webhook decoded successfully"})

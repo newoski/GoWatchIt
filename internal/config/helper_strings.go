@@ -327,7 +327,7 @@ func GetEZBeqConfig() models.EZBEQConfig {
 		logger.Error("Failed to load EZBEQ config", "error", err)
 		return models.EZBEQConfig{
 			HoldAICreated: true, AutoApproveThreadCuts: true, ExactCodecDetection: true,
-			KodiTrackLookup: true, KodiFollowSwitches: true, KodiBackstop: true, OfferCutForPlain: true,
+			KodiTrackLookup: true, KodiFollowSwitches: true, KodiBackstop: true, KodiFastStart: true, OfferCutForPlain: true,
 		}
 	}
 	return c

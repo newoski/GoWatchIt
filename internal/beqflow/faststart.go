@@ -1,0 +1,265 @@
+package beqflow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/config"
+	"github.com/iloveicedgreentea/go-plex/internal/kodi"
+	"github.com/iloveicedgreentea/go-plex/internal/logger"
+	"github.com/iloveicedgreentea/go-plex/models"
+)
+
+// Fast start: with PlexKodiConnect, Plex's play webhook arrives about 7 s after Kodi starts the film. While nothing
+// is playing, GoWatchIt asks Kodi once a second whether something started; when it has, the file is matched to its
+// Plex item (plex_id in Kodi's path, or the file name from the library scan) and a play event goes through the
+// usual path at once. Plex stays the source for what the title is; the webhook that follows is recognised and
+// skipped. A file that can't be matched waits for the webhook, as before.
+
+// fastStartEvery: how often Kodi is asked while nothing plays
+var fastStartEvery = time.Second
+
+// fastStartHold: a Plex play webhook this soon after a fast start of the same title is the same play
+const fastStartHold = 2 * time.Minute
+
+var (
+	fastMu      sync.Mutex
+	fastStarted = map[string]time.Time{} // rating key -> when it was started from Kodi
+	lastPlayer  string                   // the Plex player's address from the last webhook (used when Kodi's address is blank)
+)
+
+// NotePlayer remembers the address of the Plex player that sent a webhook
+func NotePlayer(ip string) {
+	if ip = strings.TrimSpace(ip); ip != "" {
+		fastMu.Lock()
+		lastPlayer = ip
+		fastMu.Unlock()
+	}
+}
+
+func ratingKeyOfKey(key string) string {
+	k := strings.TrimRight(strings.TrimSpace(key), "/")
+	if i := strings.LastIndex(k, "/"); i >= 0 {
+		k = k[i+1:]
+	}
+	return k
+}
+
+// startedFromKodi reports whether rk was started from Kodi's play signal within fastStartHold
+func startedFromKodi(rk string) bool {
+	fastMu.Lock()
+	defer fastMu.Unlock()
+	t, ok := fastStarted[rk]
+	return ok && time.Since(t) < fastStartHold
+}
+
+// takeFastStart: true (once) when rk was just started from Kodi; the entry is used up so a later play event for the
+// title (some Plex clients send "play" for a resume) is handled normally
+func takeFastStart(rk string) bool {
+	fastMu.Lock()
+	defer fastMu.Unlock()
+	t, ok := fastStarted[rk]
+	delete(fastStarted, rk)
+	return ok && time.Since(t) < fastStartHold
+}
+
+// forgetFastStarts: a pause or stop ends the window in which Plex's play webhook is taken as the same play
+func forgetFastStarts() {
+	fastMu.Lock()
+	fastStarted = map[string]time.Time{}
+	fastMu.Unlock()
+}
+
+func forgetFastStart(rk string) {
+	fastMu.Lock()
+	delete(fastStarted, rk)
+	fastMu.Unlock()
+}
+
+func markFastStart(rk string) {
+	fastMu.Lock()
+	defer fastMu.Unlock()
+	now := time.Now()
+	for k, t := range fastStarted {
+		if now.Sub(t) > fastStartHold {
+			delete(fastStarted, k)
+		}
+	}
+	fastStarted[rk] = now
+}
+
+// fileIndex maps a file name (lower case) to the Plex item the library scan recorded for it
+type fileItem struct {
+	RatingKey string
+	Kind      string
+	Title     string
+	Year      int
+}
+
+type fileIndex struct {
+	mu    sync.Mutex
+	byKey map[string]fileItem
+	built time.Time
+}
+
+var files fileIndex
+
+// lookup finds the Plex item for a file name, rebuilding the index from the stored matches when it misses (at most
+// once a minute)
+func (f *fileIndex) lookup(st *beqstore.Store, name string) (fileItem, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := strings.ToLower(name)
+	if it, ok := f.byKey[key]; ok {
+		return it, true
+	}
+	if st == nil || time.Since(f.built) < time.Minute {
+		return fileItem{}, false
+	}
+	f.built = time.Now()
+	rows, err := st.Matches()
+	if err != nil {
+		return fileItem{}, false
+	}
+	idx := make(map[string]fileItem, len(rows))
+	for _, raw := range rows {
+		var m struct {
+			Subject struct {
+				RatingKey string `json:"ratingKey"`
+				Kind      string `json:"kind"`
+				Title     string `json:"title"`
+				Year      int    `json:"year"`
+				FileName  string `json:"fileName"`
+				Path      string `json:"path"`
+			} `json:"subject"`
+		}
+		if json.Unmarshal(raw, &m) != nil || m.Subject.RatingKey == "" {
+			continue
+		}
+		name := m.Subject.FileName
+		if name == "" {
+			name = baseName(m.Subject.Path)
+		}
+		if name != "" {
+			idx[strings.ToLower(name)] = fileItem{m.Subject.RatingKey, m.Subject.Kind, m.Subject.Title, m.Subject.Year}
+		}
+	}
+	f.byKey = idx
+	it, ok := idx[key]
+	return it, ok
+}
+
+// kodiFileName: the file name of what Kodi plays ("" for streams and add-on paths without a file)
+func kodiFileName(file string) string {
+	k := strings.TrimSpace(file)
+	if i := strings.IndexAny(k, "?#"); i >= 0 {
+		k = k[:i]
+	}
+	if u, err := url.PathUnescape(k); err == nil {
+		k = u
+	}
+	b := baseName(k)
+	if !mediaExt.MatchString(strings.ToLower(b)) {
+		return ""
+	}
+	return b
+}
+
+// fastStartEvent turns what Kodi started into a play event, or false when it can't be matched to a Plex item
+func fastStartEvent(st *beqstore.Store, file, host string) (models.Event, bool) {
+	ev := models.Event{Action: models.ActionPlay, EventType: models.EventTypePlex, PlayerIP: host, FastStart: true}
+	var it fileItem
+	if m := plexIDParam.FindStringSubmatch(file); m != nil {
+		it.RatingKey = m[1]
+		if name := kodiFileName(file); name != "" {
+			if found, ok := files.lookup(st, name); ok && found.RatingKey == it.RatingKey {
+				it = found
+			}
+		}
+	} else {
+		name := kodiFileName(file)
+		if name == "" {
+			return ev, false
+		}
+		found, ok := files.lookup(st, name)
+		if !ok {
+			return ev, false
+		}
+		it = found
+	}
+	ev.Metadata = models.Metadata{Key: "/library/metadata/" + it.RatingKey, Title: it.Title, Year: it.Year, Type: models.MediaTypeMovie}
+	if it.Kind == KindEpisode {
+		ev.Metadata.Type = models.MediaTypeShow
+	}
+	return ev, true
+}
+
+// RunFastStart polls Kodi while the Kodi settings allow it, and hands a play event to enqueue when Kodi starts a
+// file that isn't already being handled. It returns when ctx ends.
+func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
+	log := logger.GetLogger()
+	t := time.NewTicker(fastStartEvery)
+	defer t.Stop()
+	lastFile := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		cfg := config.GetEZBeqConfig()
+		if !cfg.Enabled || !cfg.KodiTrackLookup || !cfg.KodiFastStart {
+			lastFile = ""
+			continue
+		}
+		fastMu.Lock()
+		player := lastPlayer
+		fastMu.Unlock()
+		kc := kodiClient(cfg, player)
+		if kc == nil {
+			continue
+		}
+		pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		p, err := kc.NowPlaying(pctx)
+		cancel()
+		switch {
+		case errors.Is(err, kodi.ErrNothingPlaying):
+			lastFile = ""
+			continue
+		case err != nil || p.File == "" || p.File == lastFile:
+			continue
+		}
+		lastFile = p.File
+		ev, ok := fastStartEvent(beqstore.Get(), p.File, kodiHost(kc))
+		if !ok {
+			log.Debug("Kodi started a file GoWatchIt can't match to a Plex item yet; waiting for Plex's webhook", slog.String("file", p.File))
+			continue
+		}
+		rk := ratingKeyOfKey(ev.Metadata.Key)
+		playMu.Lock()
+		already := lastPlay != nil && lastPlay.subject.RatingKey == rk && time.Since(lastPlay.at) < 30*time.Second
+		playMu.Unlock()
+		if already || startedFromKodi(rk) {
+			continue // Plex's webhook got there first, or this play was already started
+		}
+		markFastStart(rk)
+		log.Info("Kodi started playing: choosing the BEQ now, before Plex's webhook", slog.String("plex_item", rk),
+			slog.String("title", ev.Metadata.Title), slog.String("kodi_file", p.File))
+		enqueue(ev)
+	}
+}
+
+func kodiHost(kc *kodi.Client) string {
+	u, err := url.Parse(kc.URL)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}

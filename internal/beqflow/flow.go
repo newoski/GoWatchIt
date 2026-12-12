@@ -633,6 +633,7 @@ func skipped(s Subject, mc *models.MediaContainer, cfg models.EZBEQConfig) (bool
 }
 
 type playState struct {
+	at      time.Time // when this play was handled
 	subject Subject
 	mc      models.MediaContainer
 	req     models.BeqSearchRequest
@@ -648,8 +649,10 @@ func WebhookArrived(a models.Action) {
 	case models.ActionPlay, models.ActionResume:
 		watcher.SetPaused(false)
 	case models.ActionPause:
+		forgetFastStarts()
 		Paused()
 	case models.ActionStop:
+		forgetFastStarts()
 		watcher.Stop()
 	}
 }
@@ -665,10 +668,23 @@ func Paused() {
 }
 
 // Play selects and loads the BEQ for a starting (or resuming) title
-func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClient *ezbeq.BeqClient, ha *homeassistant.HomeAssistantClient, req *models.BeqSearchRequest) error {
+func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClient *ezbeq.BeqClient, ha *homeassistant.HomeAssistantClient, req *models.BeqSearchRequest) (err error) {
 	log := logger.GetLoggerFromContext(ctx)
 	cfg := config.GetEZBeqConfig()
 	if !cfg.Enabled || beqClient == nil || req == nil {
+		return nil
+	}
+	rk := ratingKeyOfKey(event.Metadata.Key)
+	switch {
+	case event.FastStart:
+		defer func() {
+			if err != nil {
+				forgetFastStart(rk) // Plex's own webhook will try again
+			}
+		}()
+	case event.Action == models.ActionPlay && takeFastStart(rk):
+		log.Info("Plex's play webhook for a title already started from Kodi's play signal: nothing more to do",
+			slog.String("title", event.Metadata.Title))
 		return nil
 	}
 	StopWatching()
@@ -707,7 +723,7 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	err = apply(ctx, s, beqClient, ha, req, cfg, "playback")
 
 	playMu.Lock()
-	ps := &playState{subject: s, mc: mc, req: *req}
+	ps := &playState{at: time.Now(), subject: s, mc: mc, req: *req}
 	lastPlay = ps
 	playMu.Unlock()
 

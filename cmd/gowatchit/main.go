@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/iloveicedgreentea/go-plex/internal/beqflow"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
 	"github.com/iloveicedgreentea/go-plex/internal/config"
 	"github.com/iloveicedgreentea/go-plex/internal/database"
@@ -152,6 +153,8 @@ func main() {
 
 		// run event loop in background
 		go eventHandler(ctx, eventChan)
+		// fast start: Kodi's play signal, ahead of Plex's play webhook (see beqflow.RunFastStart)
+		go beqflow.RunFastStart(ctx, func(e models.Event) { enqueueEvent(logger.GetLogger(), eventChan, e) })
 		// init the router
 		port := "9999"
 		log.Debug("Listening on port", slog.String("port", port))

@@ -179,6 +179,7 @@ type fakeKodi struct {
 	streams int
 	idle    atomic.Bool // nothing playing yet
 	asked   atomic.Int32
+	file    atomic.Value // what Player.GetItem reports (default "x")
 }
 
 func newFakeKodi(t *testing.T, current, streams int) *fakeKodi {
@@ -203,7 +204,11 @@ func newFakeKodi(t *testing.T, current, streams int) *fakeKodi {
 			}
 			res = map[string]any{"currentaudiostream": ss[k.current.Load()], "audiostreams": ss}
 		default:
-			res = map[string]any{"item": map[string]any{"file": "x"}}
+			f, _ := k.file.Load().(string)
+			if f == "" {
+				f = "x"
+			}
+			res = map[string]any{"item": map[string]any{"file": f}}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": res})
 	}))
@@ -670,7 +675,8 @@ func TestKodiBackstopResumeAndStop(t *testing.T) {
 		t.Fatalf("after Kodi resumed: %s", last)
 	}
 	st := beqstore.Get()
-	if ms, _ := st.Matches(); len(ms) == 0 || !strings.Contains(string(ms[0]), `"source":"kodi resume"`) {
+	row, _ := st.Match("plex:12339")
+	if !strings.Contains(string(row), `"source":"kodi resume"`) {
 		t.Fatalf("resume not recorded as a Kodi resume")
 	}
 	// Kodi stops, no stop webhook: unloaded, notified, and nothing left to act on

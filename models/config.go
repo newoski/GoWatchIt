@@ -53,10 +53,12 @@ type EZBEQConfig struct {
 	KodiTrackLookup    bool `json:"koditracklookup" db:"kodi_track_lookup" default:"1"`
 	KodiFollowSwitches bool `json:"kodifollowswitches" db:"kodi_follow_switches" default:"1"`
 	// backstop for webhooks Plex doesn't send: Kodi playing again after a pause reloads, Kodi stopping unloads
-	KodiBackstop bool   `json:"kodibackstop" db:"kodi_backstop" default:"1"`
-	KodiURL      string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
-	KodiUser     string `json:"kodiuser" db:"kodi_user" default:"''"`
-	KodiPassword string `json:"kodipassword" db:"kodi_password" default:"''"`
+	KodiBackstop bool `json:"kodibackstop" db:"kodi_backstop" default:"1"`
+	// start the BEQ as soon as Kodi starts a film (about 7 s before Plex's play webhook)
+	KodiFastStart bool   `json:"kodifaststart" db:"kodi_fast_start" default:"1"`
+	KodiURL       string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
+	KodiUser      string `json:"kodiuser" db:"kodi_user" default:"''"`
+	KodiPassword  string `json:"kodipassword" db:"kodi_password" default:"''"`
 	// Kodi timing (0 = built-in default): port when the address has none, seconds between checks, checks a
 	// switch must hold for, seconds to wait for an answer
 	KodiPort           string `json:"kodiport" db:"kodi_port" default:"''"`

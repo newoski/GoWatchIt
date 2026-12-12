@@ -47,6 +47,8 @@ type Event struct {
 	ServerIP    string      `json:"server_ip"`
 	Metadata    Metadata    `json:"metadata"`
 	EventType   EventType   `json:"event_type"`
+	// FastStart: made by GoWatchIt from Kodi's play signal, ahead of Plex's play webhook
+	FastStart bool `json:"fast_start,omitempty"`
 }
 
 type EventType string
