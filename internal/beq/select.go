@@ -410,7 +410,7 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		fit, cutForPlain = editionFit{kind: editionBlankForEdit}, true
 	}
 	if fit.kind == editionNoMatch {
-		return fmt.Sprintf("a different cut (%s)", strings.TrimSpace(e.Edition)), false, nil, nil
+		return fmt.Sprintf("a different edition (%s)", strings.TrimSpace(e.Edition)), false, nil, nil
 	}
 
 	approved := decided && dec.Approved
@@ -423,12 +423,12 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	case cutForPlain:
 		hold = &Hold{
 			Kind: HoldCutForPlain, RelabelTo: "",
-			Text: fmt.Sprintf("Your file has no cut named; the only BEQ for its track is labelled \"%s\". Is your file that cut?", strings.TrimSpace(e.Edition)),
+			Text: fmt.Sprintf("Your file doesn't name an edition; the only BEQ for its track is for the \"%s\" edition. Is your file that edition?", strings.TrimSpace(e.Edition)),
 		}
 	case fit.kind == editionBlankForEdit:
 		hold = &Hold{
 			Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
-			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition)),
+			Text: fmt.Sprintf("This BEQ doesn't name an edition, and your file is the %s edition: use it for this edition?", strings.TrimSpace(file.Edition)),
 		}
 	case warn != "":
 		cat := categorize(warn)

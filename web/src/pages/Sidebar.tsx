@@ -9,9 +9,9 @@ const navItems = [
     icon: LayoutDashboard
   },
   {
-    title: "Current matches",
-    href: "/matches",
-    icon: ListChecks
+    title: "Configuration",
+    href: "/configuration",
+    icon: Settings
   },
   {
     title: "Review queue",
@@ -24,14 +24,14 @@ const navItems = [
     icon: Wrench
   },
   {
-    title: "Configuration",
-    href: "/configuration",
-    icon: Settings
-  },
-  {
     title: "Logs",
     href: "/logs",
     icon: Logs
+  },
+  {
+    title: "Current matches",
+    href: "/matches",
+    icon: ListChecks
   }
 ] as const;
 

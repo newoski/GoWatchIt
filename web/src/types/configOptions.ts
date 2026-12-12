@@ -236,16 +236,16 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             },
             {
                 key: 'autoapprovethreadcuts',
-                label: 'Auto-approve Cuts the Thread Confirms',
-                description: 'A blank BEQ (no cut named) loads for an edition file when its author said in the BEQ thread it fits that cut. Off = those go to the review queue too.',
+                label: 'Auto-approve Editions the Thread Confirms',
+                description: 'A BEQ that names no edition loads for a file with an edition when its author said in the BEQ thread it fits that edition. Off = those go to the review queue too.',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq'
             },
             {
                 key: 'offercutforplain',
-                label: 'Offer Cut-Labelled BEQs for Plain Files',
-                description: 'Your file has no cut named, and the only BEQ for its track is labelled with one (e.g. "Final Cut", "Extended"). On = that BEQ waits in the review queue, so you can confirm your file is that cut. Off = nothing loads. (Replaces the old Loose Edition Matching, which loaded it without asking.)',
+                label: 'Offer Edition BEQs for Files With No Edition',
+                description: 'Your file doesn\'t name an edition, and the only BEQ for its track is for one (e.g. "Final Cut", "Extended"). On = that BEQ waits in the review queue, so you can confirm your file is that edition. Off = nothing loads. (Replaces the old Loose Edition Matching, which loaded it without asking.)',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq'

@@ -10,8 +10,8 @@ import { beqApi, entryLabel, type QueueItem } from '../types/beq';
 const KIND_TEXT: Record<string, string> = {
     warning: 'Author warning',
     ai: 'AI-made',
-    blank_edition: 'Blank BEQ for an edition file',
-    cut_for_plain: 'Cut-labelled BEQ for a plain file',
+    blank_edition: 'BEQ names no edition; your file has one',
+    cut_for_plain: 'BEQ for an edition; your file names none',
     special: 'Series BEQ for a season 0 special',
     tie: 'Tie: pick one',
     pin_updated: 'Pinned BEQ updated',
@@ -63,7 +63,7 @@ export default function BeqReview() {
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Review queue"
-                description="BEQs that never load on their own: author warnings, AI-made BEQs, blank BEQs for edition files, cut-labelled BEQs for plain files, and ties. Approve or block once; an updated BEQ comes back for review. Blocking a cut item only blocks it for that file. Changed your mind? Use Undo under All." />
+                description="BEQs that never load on their own: author warnings, AI-made BEQs, BEQs that name no edition for a file that has one, BEQs for an edition when your file names none, and ties. Approve or block once; an updated BEQ comes back for review. Blocking an edition item only blocks it for that file. Changed your mind? Use Undo under All." />
             <div className="flex gap-2 mb-4">
                 <Button size="sm" variant={show === 'pending' ? 'default' : 'outline'} onClick={() => setShow('pending')}>Waiting</Button>
                 <Button size="sm" variant={show === '' ? 'default' : 'outline'} onClick={() => setShow('')}>All</Button>
@@ -100,7 +100,7 @@ export default function BeqReview() {
                             ) : it.status === 'pending' && (
                                 <div className="flex gap-2">
                                     <Button size="sm" onClick={() => act('/queue/approve', it)}>
-                                        {it.kind === 'blank_edition' ? `Approve: use it for "${it.relabelTo}"` : it.kind === 'cut_for_plain' ? 'Approve: my file is that cut' : it.kind === 'special' ? 'Approve: use it for this special' : 'Approve'}
+                                        {it.kind === 'blank_edition' ? `Approve: use it for "${it.relabelTo}"` : it.kind === 'cut_for_plain' ? 'Approve: my file is that edition' : it.kind === 'special' ? 'Approve: use it for this special' : 'Approve'}
                                     </Button>
                                     <Button size="sm" variant="destructive" onClick={() => act('/queue/block', it)}>Block</Button>
                                 </div>

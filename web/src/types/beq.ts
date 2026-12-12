@@ -11,6 +11,7 @@ export interface BeqEntry {
     warning: string[] | null;
     language: string;
     digest: string;
+    label?: string;
 }
 
 export interface BeqHold {
@@ -96,9 +97,11 @@ export interface ScanStatus {
     newHolds: number;
 }
 
+// author · edition · codecs; GoWatchIt sends the label (edition only when it names one), older records fall back here
 export function entryLabel(e: BeqEntry): string {
-    const ed = (e.edition || '').trim() || 'blank';
-    let s = `${e.author} · ${ed} · ${(e.audioTypes || []).join('/')}`;
+    if (e.label) return e.label;
+    const ed = (e.edition || '').trim();
+    let s = [e.author, ed, (e.audioTypes || []).join('/')].filter(Boolean).join(' · ');
     if (e.language && e.language !== 'English' && e.language !== 'Unknown') s += ` · ${e.language}`;
     return s;
 }

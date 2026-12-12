@@ -170,7 +170,7 @@ export default function BeqMatches() {
                                                 <div className="text-xs text-muted-foreground">{m.subject.kindSource}</div>
                                             )}
                                             <div className={`text-xs text-muted-foreground ${episode ? 'pl-14' : ''}`}>
-                                                {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition || 'plain', m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
+                                                {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition, m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
                                             </div>
                                         </td>
                                         <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>

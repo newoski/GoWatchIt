@@ -11,7 +11,7 @@ import { useCatalogue } from '../components/config/BeqPickers';
 const CUTS = ['Extended', "Director's Cut", 'Unrated', 'Theatrical', 'Ultimate', 'Special Edition', 'Final Cut', 'IMAX'];
 
 const KINDS: Record<string, string> = {
-    also_cut: 'Also good for cut…',
+    also_cut: 'Also good for edition…',
     relabel: 'Relabel (treat its edition as…)',
     exclude: 'Exclude (never load)',
     extra_codec: 'Extra codec (also valid for…)',
@@ -75,7 +75,7 @@ export default function BeqFixes() {
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Fixes"
-                description="Corrections to single catalogue entries, applied before the rules. Switch one off to stop it without deleting it. Approving a blank BEQ for an edition file in the review queue adds an “also good for this cut” fix here." />
+                description="Corrections to single catalogue entries, applied before the rules. Switch one off to stop it without deleting it. Approving a BEQ that names no edition for a file with an edition (in the review queue) adds an “also good for this edition” fix here." />
             <Card className="mb-4">
                 <CardContent className="p-0">
                     <table className="w-full text-sm">
@@ -124,11 +124,11 @@ export default function BeqFixes() {
                                 {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                             </select>
                             {(form.kind === 'also_cut' || form.kind === 'relabel') && (otherValue ? (
-                                <input className={input} placeholder="Cut name" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
+                                <input className={input} placeholder="Edition name" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
                             ) : (
                                 <select className={input} value={form.value} onChange={e => e.target.value === '__other' ? setOtherValue(true) : setForm({ ...form, value: e.target.value })}>
                                     {form.kind === 'also_cut' && <option value="">Plain / theatrical files</option>}
-                                    {form.kind === 'relabel' && <option value="">Choose a cut…</option>}
+                                    {form.kind === 'relabel' && <option value="">Choose an edition…</option>}
                                     {picked.subject.file.Edition && <option value={picked.subject.file.Edition}>{picked.subject.file.Edition} (this file)</option>}
                                     {CUTS.filter(c => c !== picked.subject.file.Edition).map(c => <option key={c} value={c}>{c}</option>)}
                                     <option value="__other">Other…</option>

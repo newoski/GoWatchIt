@@ -35,17 +35,48 @@ type Entry struct {
 	Filters []json.RawMessage `json:"filters,omitempty"`
 }
 
-// Label is a short description: author · edition · codecs
-func (e *Entry) Label() string {
-	ed := e.Edition
-	if strings.TrimSpace(ed) == "" {
-		ed = "blank"
+// Label is a short description: author · edition · codecs. The edition is shown only when it names one
+// (Extended, Director's Cut, ...): not for a BEQ with no edition, a format-only label ("UHD") or "Both cuts",
+// and not for Theatrical, the base version (LabelAmong shows Theatrical when it was picked over another edition).
+func (e *Entry) Label() string { return e.label(e.NamesEdition()) }
+
+// LabelAmong is Label for a BEQ chosen from others: Theatrical is shown when another BEQ for the title
+// names a different edition, so the label says which edition won.
+func (e *Entry) LabelAmong(others []Entry) string {
+	show := e.NamesEdition()
+	if !show && ParseLabel(e.Edition).Theatrical() {
+		for i := range others {
+			if others[i].ID != e.ID && others[i].NamesEdition() {
+				show = true
+				break
+			}
+		}
 	}
-	s := e.Author + " · " + ed + " · " + strings.Join(e.AudioTypes, "/")
+	return e.label(show)
+}
+
+// NamesEdition reports whether the BEQ's edition names an edition other than Theatrical
+func (e *Entry) NamesEdition() bool { return len(FileCut(e.Edition)) > 0 }
+
+func (e *Entry) label(showEdition bool) string {
+	s := e.Author
+	if showEdition {
+		s += " · " + strings.TrimSpace(e.Edition)
+	}
+	s += " · " + strings.Join(e.AudioTypes, "/")
 	if l := e.lang(); l != "English" {
 		s += " · " + l
 	}
 	return s
+}
+
+// MarshalJSON adds the display label, so the web page shows the same label as the logs
+func (e Entry) MarshalJSON() ([]byte, error) {
+	type plain Entry
+	return json.Marshal(struct {
+		plain
+		DisplayLabel string `json:"label"`
+	}{plain(e), e.Label()})
 }
 
 func (e *Entry) lang() string {

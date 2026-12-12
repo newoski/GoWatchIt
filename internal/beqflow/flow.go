@@ -555,7 +555,7 @@ func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s 
 		Ties: r.Ties, Candidates: r.Candidates, Override: d.Override, CheckedAt: time.Now().Unix(),
 	}
 	if r.Chosen != nil {
-		v.ChosenText = r.Chosen.Label()
+		v.ChosenText = r.Chosen.LabelAmong(entries)
 	}
 	stripFilters(&v)
 	return v, nil
