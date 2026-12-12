@@ -122,9 +122,11 @@ func TestLibrariesAndFolders(t *testing.T) {
 		"/movies/Heat (1995)/Heat (1995).mkv",
 		"/elsewhere/x.mkv",
 	})
-	want := []string{"/movies", "/movies/Heat (1995)", "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)",
+	want := []string{
+		"/movies", "/movies/Heat (1995)", "/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)",
 		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+",
-		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Loki", "/tv", "/tv2"}
+		"/movies/Marvel Cinematic Universe Collection (The Multiverse Saga)/Disney+/Loki", "/tv", "/tv2",
+	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("folders:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

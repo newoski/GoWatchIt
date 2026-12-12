@@ -51,7 +51,7 @@ var ErrScanRunning = errors.New("a scan is already running")
 
 func plexClient() (*plex.PlexClient, error) {
 	if !config.IsPlexEnabled() {
-		return nil, errors.New("Plex is not enabled in the settings")
+		return nil, errors.New("plex is not enabled in the settings")
 	}
 	return plex.NewClient(config.GetPlexScheme(), config.GetPlexUrl(), config.GetPlexPort())
 }

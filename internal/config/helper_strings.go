@@ -325,8 +325,10 @@ func GetEZBeqConfig() models.EZBEQConfig {
 	var c models.EZBEQConfig
 	if err := globalConfig.LoadConfig(context.Background(), &c); err != nil {
 		logger.Error("Failed to load EZBEQ config", "error", err)
-		return models.EZBEQConfig{HoldAICreated: true, AutoApproveThreadCuts: true, ExactCodecDetection: true,
-			KodiTrackLookup: true, KodiFollowSwitches: true, OfferCutForPlain: true}
+		return models.EZBEQConfig{
+			HoldAICreated: true, AutoApproveThreadCuts: true, ExactCodecDetection: true,
+			KodiTrackLookup: true, KodiFollowSwitches: true, OfferCutForPlain: true,
+		}
 	}
 	return c
 }

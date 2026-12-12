@@ -45,6 +45,8 @@ func (m *MockMediaClient) DoPlaybackAction(ctx context.Context, action models.Ac
 func setupTestDB(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")
 	assert.NoError(t, err)
+	// one connection: every new connection to ":memory:" is a separate, empty database
+	db.SetMaxOpenConns(1)
 
 	err = database.RunMigrations(db)
 	assert.NoError(t, err)

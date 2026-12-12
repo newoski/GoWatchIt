@@ -168,8 +168,10 @@ func beqApprove(c *gin.Context) {
 	switch beq.HoldKind(it.Kind) {
 	case beq.HoldBlankEdition, beq.HoldCutForPlain:
 		// "also good for this cut", not a relabel: a relabel would take the BEQ away from the plain file of the same film
-		if _, err := st.AddFix(beqstore.FixRow{EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
-			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue"}); err != nil {
+		if _, err := st.AddFix(beqstore.FixRow{
+			EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
+			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue",
+		}); err != nil {
 			fail(c, http.StatusInternalServerError, err)
 			return
 		}
@@ -193,8 +195,10 @@ func beqApprove(c *gin.Context) {
 			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 		}
 	case beq.HoldPinUpdated:
-		err = st.SetOverride(beqstore.OverrideRow{TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
-			Digest: it.Digest, Title: it.Title, Label: it.Label})
+		err = st.SetOverride(beqstore.OverrideRow{
+			TitleKey: it.TitleKey, Mode: string(beq.OverridePin), EntryID: it.EntryID,
+			Digest: it.Digest, Title: it.Title, Label: it.Label,
+		})
 		if err == nil {
 			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
 		}
@@ -478,7 +482,7 @@ func beqCatalogue(c *gin.Context) {
 
 func plexLibraries(c *gin.Context) ([]plex.Library, bool) {
 	if !config.IsPlexEnabled() {
-		fail(c, http.StatusBadRequest, errors.New("Plex is not enabled in the settings"))
+		fail(c, http.StatusBadRequest, errors.New("plex is not enabled in the settings"))
 		return nil, false
 	}
 	pc, err := plex.NewClient(config.GetPlexScheme(), config.GetPlexUrl(), config.GetPlexPort())

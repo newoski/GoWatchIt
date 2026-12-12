@@ -546,8 +546,10 @@ func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s 
 		d = &beq.Decisions{ThreadCuts: ThreadCuts(entries)}
 	}
 	r := beq.Select(s.File, entries, Settings(cfg), d)
-	v := MatchView{Subject: s, Status: r.Status, Chosen: r.Chosen, Codec: r.Codec, Why: r.Why, Held: r.Held,
-		Ties: r.Ties, Candidates: r.Candidates, Override: d.Override, CheckedAt: time.Now().Unix()}
+	v := MatchView{
+		Subject: s, Status: r.Status, Chosen: r.Chosen, Codec: r.Codec, Why: r.Why, Held: r.Held,
+		Ties: r.Ties, Candidates: r.Candidates, Override: d.Override, CheckedAt: time.Now().Unix(),
+	}
 	if r.Chosen != nil {
 		v.ChosenText = r.Chosen.Label()
 	}

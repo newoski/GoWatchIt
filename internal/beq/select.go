@@ -142,8 +142,10 @@ const (
 	rkLen
 )
 
-var rungNames = [rkLen]string{"episode", "edition", "edition", "edition", "resolution label", "author order",
-	"most specific codec list", "tie-break words", "version note"}
+var rungNames = [rkLen]string{
+	"episode", "edition", "edition", "edition", "resolution label", "author order",
+	"most specific codec list", "tie-break words", "version note",
+}
 
 func selectFor(file File, codec string, entries []Entry, s Settings, d *Decisions) Result {
 	fileCut := FileCut(file.Edition)
@@ -260,8 +262,8 @@ func authorRank(author string, order []string) int {
 
 // judge applies the filters and holds to one entry and computes its rank
 func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool, langs, order, black []string,
-	s Settings, d *Decisions) (reason string, ok bool, hold *Hold, rank []int) {
-
+	s Settings, d *Decisions,
+) (reason string, ok bool, hold *Hold, rank []int) {
 	if strings.HasPrefix(e.Note, excludedMarker) {
 		e.Note = strings.TrimPrefix(e.Note, excludedMarker)
 		return "excluded by a fix", false, nil, nil
@@ -353,11 +355,15 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	switch {
 	case approved:
 	case cutForPlain:
-		hold = &Hold{Kind: HoldCutForPlain, RelabelTo: "",
-			Text: fmt.Sprintf("Your file has no cut named; the only BEQ for its track is labelled \"%s\". Is your file that cut?", strings.TrimSpace(e.Edition))}
+		hold = &Hold{
+			Kind: HoldCutForPlain, RelabelTo: "",
+			Text: fmt.Sprintf("Your file has no cut named; the only BEQ for its track is labelled \"%s\". Is your file that cut?", strings.TrimSpace(e.Edition)),
+		}
 	case fit.kind == editionBlankForEdit:
-		hold = &Hold{Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
-			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition))}
+		hold = &Hold{
+			Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
+			Text: fmt.Sprintf("Blank BEQ (no cut named) and your file is %s: use it for this cut?", strings.TrimSpace(file.Edition)),
+		}
 	case warn != "":
 		cat := categorize(warn)
 		switch {

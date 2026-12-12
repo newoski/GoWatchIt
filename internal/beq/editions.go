@@ -31,8 +31,10 @@ var ignored = setOf(`cut cuts edition editions version versions the project rele
 	lpcm audio dolby surround track native mixed language warning ai revision part i ii 50i only`)
 
 // resolution words: never a cut; compared with the file's real resolution (rung 2)
-var resUHD = setOf(`uhd 4k 2160p`)
-var resHD = setOf(`1080p`)
+var (
+	resUHD = setOf(`uhd 4k 2160p`)
+	resHD  = setOf(`1080p`)
+)
 
 // disc types, publishers, packaging and sources: tie-break only
 var softWords = setOf(`blu ray bluray dvd laserdisc 3d limited imax criterion arrow a24 amazon streaming movies anywhere

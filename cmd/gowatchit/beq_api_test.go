@@ -51,8 +51,10 @@ func TestReviewQueueApproveKinds(t *testing.T) {
 	require.Equal(t, "extended", fixes[0].Value)
 
 	// tie -> approving the pick records a decision for that entry
-	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "a", Digest: "da", TitleKey: "x:2", Title: "13th Warrior", Kind: string(beq.HoldTie),
-		Ties: []beq.Entry{{ID: "a", Digest: "da"}, {ID: "b", Digest: "db"}}})
+	_, _ = st.Enqueue(beqstore.QueueItem{
+		EntryID: "a", Digest: "da", TitleKey: "x:2", Title: "13th Warrior", Kind: string(beq.HoldTie),
+		Ties: []beq.Entry{{ID: "a", Digest: "da"}, {ID: "b", Digest: "db"}},
+	})
 	w = call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"a","digest":"da","titleKey":"x:2","pickId":"b"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	d, _ := st.Decisions("", nil)

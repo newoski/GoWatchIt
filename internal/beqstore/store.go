@@ -297,6 +297,10 @@ func (s *Store) Decisions(titleKey string, threadCuts map[string][]string) (*beq
 			}
 			d.TitleBlocks[id] = dg
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
 		rows.Close()
 	}
 	return d, nil

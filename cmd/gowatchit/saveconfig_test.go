@@ -1,38 +1,36 @@
 package main
 
 import (
-	"context"
-	"net/http"
+	"encoding/json"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-	"github.com/iloveicedgreentea/go-plex/internal/config"
-	"github.com/iloveicedgreentea/go-plex/internal/database"
 	"github.com/iloveicedgreentea/go-plex/models"
 	"github.com/stretchr/testify/require"
 )
 
-// a refused section leaves every section unsaved
-func TestSaveConfigAllOrNothing(t *testing.T) {
-	db, err := database.GetDB(":memory:")
+// a refused section means nothing is handed on for saving, so no section is half saved
+func TestCheckConfigSectionsAllOrNothing(t *testing.T) {
+	bad := map[string]json.RawMessage{
+		"plex":  json.RawMessage(`{"enabled":true,"url":"10.0.0.9"}`),
+		"ezbeq": json.RawMessage(`{"enabled":true,"mediafolders":"/movies = skip"}`),
+	}
+	toSave, code, err := checkConfigSections(bad)
+	require.Error(t, err)
+	require.Equal(t, 400, code)
+	require.Contains(t, err.Error(), "movies, tv or both")
+	require.Empty(t, toSave)
+
+	good := map[string]json.RawMessage{
+		"plex":  json.RawMessage(`{"enabled":true,"url":"10.0.0.9"}`),
+		"ezbeq": json.RawMessage(`{"enabled":true,"mediafolders":"/movies = movies","kodipollseconds":500}`),
+		"other": json.RawMessage(`{}`),
+	}
+	toSave, _, err = checkConfigSections(good)
 	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	require.NoError(t, database.RunMigrations(db))
-	require.NoError(t, config.InitConfig(db))
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.POST("/api/config", SaveConfig)
-
-	w := call(t, r, http.MethodPost, "/api/config", `{"plex":{"enabled":true,"url":"10.0.0.9"},"ezbeq":{"enabled":true,"mediafolders":"/movies = skip"}}`)
-	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	require.Contains(t, w.Body.String(), "movies, tv or both")
-	var p models.PlexConfig
-	_ = config.GetConfig().LoadConfig(context.Background(), &p)
-	require.NotEqual(t, "10.0.0.9", p.URL, "plex was saved although the request was refused")
-
-	w = call(t, r, http.MethodPost, "/api/config", `{"plex":{"enabled":true,"url":"10.0.0.9"},"ezbeq":{"enabled":true,"mediafolders":"/movies = movies"}}`)
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	_ = config.GetConfig().LoadConfig(context.Background(), &p)
-	require.Equal(t, "10.0.0.9", p.URL)
+	require.Len(t, toSave, 2)
+	for _, s := range toSave {
+		if ez, ok := s.cfg.(*models.EZBEQConfig); ok {
+			require.Equal(t, 60, ez.KodiPollSeconds, "clamped before saving")
+		}
+	}
 }

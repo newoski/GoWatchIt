@@ -125,44 +125,11 @@ func SaveConfig(c *gin.Context) {
 		return
 	}
 
-	// Map of config types
-	configTypes := map[string]interface{}{
-		"ezbeq":         &models.EZBEQConfig{},
-		"homeassistant": &models.HomeAssistantConfig{},
-		"jellyfin":      &models.JellyfinConfig{},
-		"hdmisync":      &models.HDMISyncConfig{},
-		"plex":          &models.PlexConfig{},
-		"main":          &models.MainConfig{},
-	}
-
 	// Check every section first, then save: a refused section must not leave the others half saved
-	type section struct {
-		name string
-		cfg  interface{}
-	}
-	toSave := []section{}
-	for name, data := range configMap {
-		configStruct, exists := configTypes[name]
-		if !exists {
-			logger.GetLogger().Error(fmt.Sprintf("Unknown config type: %s", name))
-			continue
-		}
-
-		// Unmarshal the config data
-		if err := json.Unmarshal(data, configStruct); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("invalid %s config: %v", name, err)})
-			return
-		}
-
-		// keep the legacy MV toggle in sync with the MV mode so a rollback to an image without MV modes behaves the same
-		if ez, ok := configStruct.(*models.EZBEQConfig); ok {
-			normalizeEZBEQConfig(ez)
-			if err := validateEZBEQConfig(ez); err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-				return
-			}
-		}
-		toSave = append(toSave, section{name, configStruct})
+	toSave, code, err := checkConfigSections(configMap)
+	if err != nil {
+		c.JSON(code, gin.H{"error": err.Error()})
+		return
 	}
 	for _, sec := range toSave {
 		if err := cfg.SaveConfig(sec.cfg); err != nil {
@@ -186,6 +153,44 @@ func GetLogs(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, entries)
+}
+
+type configSection struct {
+	name string
+	cfg  interface{}
+}
+
+// checkConfigSections decodes and checks every section of a settings save; nothing is saved here
+func checkConfigSections(configMap map[string]json.RawMessage) ([]configSection, int, error) {
+	configTypes := map[string]func() interface{}{
+		"ezbeq":         func() interface{} { return &models.EZBEQConfig{} },
+		"homeassistant": func() interface{} { return &models.HomeAssistantConfig{} },
+		"jellyfin":      func() interface{} { return &models.JellyfinConfig{} },
+		"hdmisync":      func() interface{} { return &models.HDMISyncConfig{} },
+		"plex":          func() interface{} { return &models.PlexConfig{} },
+		"main":          func() interface{} { return &models.MainConfig{} },
+	}
+	out := []configSection{}
+	for name, data := range configMap {
+		mk, exists := configTypes[name]
+		if !exists {
+			logger.GetLogger().Error(fmt.Sprintf("Unknown config type: %s", name))
+			continue
+		}
+		configStruct := mk()
+		if err := json.Unmarshal(data, configStruct); err != nil {
+			return nil, http.StatusBadRequest, fmt.Errorf("invalid %s config: %v", name, err)
+		}
+		// keep the legacy MV toggle in sync with the MV mode so a rollback to an image without MV modes behaves the same
+		if ez, ok := configStruct.(*models.EZBEQConfig); ok {
+			normalizeEZBEQConfig(ez)
+			if err := validateEZBEQConfig(ez); err != nil {
+				return nil, http.StatusBadRequest, err
+			}
+		}
+		out = append(out, configSection{name, configStruct})
+	}
+	return out, 0, nil
 }
 
 // normalizeEZBEQConfig resolves the MV mode, keeps the legacy toggle in sync and clamps the boost settings

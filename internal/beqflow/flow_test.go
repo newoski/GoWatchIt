@@ -256,8 +256,10 @@ func saveConfig(t *testing.T, ez *fakeEz, ha *fakeHA, kodiURL string, mutate fun
 		t.Fatal(err)
 	}
 	hu, _ := url.Parse(ha.srv.URL)
-	if err := config.GetConfig().SaveConfig(&models.HomeAssistantConfig{Enabled: true, NotifyEndpointName: "notify.kodi",
-		URL: hu.Hostname(), Port: hu.Port(), Scheme: hu.Scheme}); err != nil {
+	if err := config.GetConfig().SaveConfig(&models.HomeAssistantConfig{
+		Enabled: true, NotifyEndpointName: "notify.kodi",
+		URL: hu.Hostname(), Port: hu.Port(), Scheme: hu.Scheme,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -286,8 +288,10 @@ func TestPlayUsesKodiTrackAndFollowsSwitches(t *testing.T) {
 	k := newFakeKodi(t, 1, 2)
 	ha := newFakeHA(t)
 	saveConfig(t, ez, ha, k.srv.URL, nil)
-	px := newFakePlex(t, plexItem{key: "12339", title: "Black Panther: Wakanda Forever", tmdb: "505642", res: "4k",
-		file: "/Tower/Movies/Black Panther Wakanda Forever (2022) Remux 2160p HDR AC3 2.0.mkv", tracks: []string{stereo, atmos}})
+	px := newFakePlex(t, plexItem{
+		key: "12339", title: "Black Panther: Wakanda Forever", tmdb: "505642", res: "4k",
+		file: "/Tower/Movies/Black Panther Wakanda Forever (2022) Remux 2160p HDR AC3 2.0.mkv", tracks: []string{stereo, atmos},
+	})
 	pc := fakePlexClient(t, px)
 	defer StopWatching()
 
@@ -325,8 +329,10 @@ func TestPlayFallsBackToPlexTrack(t *testing.T) {
 	})
 	ha := newFakeHA(t)
 	saveConfig(t, ez, ha, "127.0.0.1:1", nil) // nothing listens there
-	px := newFakePlex(t, plexItem{key: "5", title: "Jurassic Park", tmdb: "329", res: "4k", file: "/m/Jurassic Park (1993).mkv",
-		tracks: []string{dtsx + ` selected="1"`}})
+	px := newFakePlex(t, plexItem{
+		key: "5", title: "Jurassic Park", tmdb: "329", res: "4k", file: "/m/Jurassic Park (1993).mkv",
+		tracks: []string{dtsx + ` selected="1"`},
+	})
 	if err := play(t, fakePlexClient(t, px), ez, ha, "5", "329", 1993); err != nil {
 		t.Fatal(err)
 	}
@@ -349,8 +355,10 @@ func TestHeldBEQNotifiesEveryPlayAndApprovalLoads(t *testing.T) {
 	})
 	ha := newFakeHA(t)
 	saveConfig(t, ez, ha, "", func(c *models.EZBEQConfig) { c.KodiTrackLookup = false })
-	px := newFakePlex(t, plexItem{key: "77", title: "Charlie Wilson's War", tmdb: "6538", res: "4k", file: "/m/cww.mkv",
-		tracks: []string{`codec="dca" profile="ma" channels="6" audioChannelLayout="5.1(side)" languageCode="eng"`}})
+	px := newFakePlex(t, plexItem{
+		key: "77", title: "Charlie Wilson's War", tmdb: "6538", res: "4k", file: "/m/cww.mkv",
+		tracks: []string{`codec="dca" profile="ma" channels="6" audioChannelLayout="5.1(side)" languageCode="eng"`},
+	})
 	pc := fakePlexClient(t, px)
 	for i := 0; i < 2; i++ {
 		if err := play(t, pc, ez, ha, "77", "6538", 2007); err != nil {
@@ -510,8 +518,10 @@ func TestPlayTVLibraryEpisode(t *testing.T) {
 	})
 	ha := newFakeHA(t)
 	saveConfig(t, ez, ha, "", func(c *models.EZBEQConfig) { c.KodiTrackLookup = false; c.EnableTVBEQ = true })
-	px := newFakePlex(t, plexItem{key: "301", title: "Echoes", res: "4k", typ: "episode", show: "Hawkeye (2021)", season: "1", episode: "3",
-		file: "/tv/Hawkeye (2021)/Season 01/Hawkeye (2021) - S01E03 - Echoes.mkv", tracks: []string{atmos}})
+	px := newFakePlex(t, plexItem{
+		key: "301", title: "Echoes", res: "4k", typ: "episode", show: "Hawkeye (2021)", season: "1", episode: "3",
+		file: "/tv/Hawkeye (2021)/Season 01/Hawkeye (2021) - S01E03 - Echoes.mkv", tracks: []string{atmos},
+	})
 	pc := fakePlexClient(t, px)
 	if err := play(t, pc, ez, ha, "301", "", 2021); err != nil {
 		t.Fatal(err)
@@ -591,8 +601,10 @@ func TestNameSearch(t *testing.T) {
 			t.Errorf("show %q: %+v", name, got)
 		}
 	}
-	for name, want := range map[string]string{"Ant Man and the Wasp": "aw", "Spider Man Homecoming": "sm",
-		"Guardians of the Galaxy Vol 2": "g2", "Deadpool and Wolverine": "dw", "X Men Origins Wolverine": "xo", "Ant Man": "am"} {
+	for name, want := range map[string]string{
+		"Ant Man and the Wasp": "aw", "Spider Man Homecoming": "sm",
+		"Guardians of the Galaxy Vol 2": "g2", "Deadpool and Wolverine": "dw", "X Men Origins Wolverine": "xo", "Ant Man": "am",
+	} {
 		got := ClipEntries(like(searchWord(name)), name, 0)
 		if len(got) != 1 || got[0].ID != want {
 			t.Errorf("film %q: %+v", name, got)
