@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -43,6 +44,7 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.DELETE("/fixes/:id", beqDeleteFix)
 	g.POST("/override", beqOverride)
 	g.GET("/catalogue", beqCatalogue)
+	g.GET("/search", beqSearch)
 	g.POST("/kodi/test", beqKodiTest)
 	g.GET("/plex/libraries", beqPlexLibraries)
 	g.GET("/plex/folders", beqPlexFolders)
@@ -479,6 +481,32 @@ func beqOverride(c *gin.Context) {
 	}
 	recheckQuietly(o.TitleKey)
 	c.JSON(http.StatusOK, gin.H{"message": "saved"})
+}
+
+// beqSearch: catalogue BEQs whose title has the text, newest first, at most 50 ("Find a BEQ", to pin one by hand)
+func beqSearch(c *gin.Context) {
+	text := strings.TrimSpace(c.Query("text"))
+	if len([]rune(text)) < 2 {
+		fail(c, http.StatusBadRequest, errors.New("type at least 2 letters of the title"))
+		return
+	}
+	bc, err := ezbeq.NewClient()
+	if err != nil {
+		fail(c, http.StatusBadGateway, err)
+		return
+	}
+	q := url.Values{}
+	q.Set("text", text)
+	q.Set("limit", "50")
+	entries, err := bc.SearchEntries(q)
+	if err != nil {
+		fail(c, http.StatusBadGateway, fmt.Errorf("couldn't search the BEQ catalogue in ezBEQ: %w", err))
+		return
+	}
+	for i := range entries {
+		entries[i].Filters = nil // only needed to spot placeholders; large
+	}
+	c.JSON(http.StatusOK, entries)
 }
 
 // beqCatalogue: the catalogue's authors, languages and audio types, for the settings pickers

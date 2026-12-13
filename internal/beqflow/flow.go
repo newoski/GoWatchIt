@@ -521,6 +521,44 @@ func ClipEntries(all []beq.Entry, film string, year int) []beq.Entry {
 	return out
 }
 
+// pinnedByHand: the title's pin when it names the BEQ's catalogue title (pinned via "Find a BEQ"), else nil
+func pinnedByHand(st *beqstore.Store, titleKey string) (*beq.Override, error) {
+	if st == nil {
+		return nil, nil
+	}
+	o, err := st.Override(titleKey)
+	if err != nil || o == nil || o.Mode != beq.OverridePin || strings.TrimSpace(o.EntryTitle) == "" {
+		return nil, err
+	}
+	return o, nil
+}
+
+// withPinned adds a BEQ pinned by hand ("Find a BEQ") that the title's own search doesn't return, found again by
+// its catalogue title (so an updated version is still noticed); entries unchanged when it's already there or gone
+func withPinned(c *ezbeq.BeqClient, entries []beq.Entry, o *beq.Override) []beq.Entry {
+	if o == nil || o.Mode != beq.OverridePin || o.EntryID == "" || strings.TrimSpace(o.EntryTitle) == "" || c == nil {
+		return entries
+	}
+	for i := range entries {
+		if entries[i].ID == o.EntryID {
+			return entries
+		}
+	}
+	q := url.Values{}
+	q.Set("limit", "all")
+	q.Set("text", searchWord(o.EntryTitle))
+	found, err := search(c, q)
+	if err != nil {
+		return entries
+	}
+	for _, e := range found {
+		if e.ID == o.EntryID {
+			return append(append([]beq.Entry(nil), entries...), e)
+		}
+	}
+	return entries
+}
+
 // Settings from the config
 func Settings(cfg models.EZBEQConfig) beq.Settings {
 	return beq.Settings{
@@ -537,10 +575,15 @@ func Settings(cfg models.EZBEQConfig) beq.Settings {
 
 // Evaluate runs the rules for a subject
 func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s Subject) (MatchView, error) {
-	entries, err := Entries(c, s)
-	if err != nil {
-		return MatchView{Subject: s, Status: beq.StatusNoMatch, Why: err.Error()}, err
+	entries, searchErr := Entries(c, s)
+	if searchErr != nil {
+		// the title's own search can't run (e.g. no TMDB id in Plex), but a BEQ pinned by hand still applies
+		if o, _ := pinnedByHand(st, s.TitleKey); o == nil {
+			return MatchView{Subject: s, Status: beq.StatusNoMatch, Why: searchErr.Error()}, searchErr
+		}
+		entries = nil
 	}
+	var err error
 	var d *beq.Decisions
 	if st != nil {
 		if d, err = st.Decisions(s.TitleKey, ThreadCuts(entries)); err != nil {
@@ -548,6 +591,12 @@ func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s 
 		}
 	} else {
 		d = &beq.Decisions{ThreadCuts: ThreadCuts(entries)}
+	}
+	d.OwnedEditions = ownedEditions(st, s)
+	entries = withPinned(c, entries, d.Override)
+	if searchErr != nil && len(entries) == 0 {
+		// the pinned BEQ couldn't be fetched either (ezBEQ unreachable?): report the search error, not "no BEQ"
+		return MatchView{Subject: s, Status: beq.StatusNoMatch, Why: searchErr.Error()}, searchErr
 	}
 	r := beq.Select(s.File, entries, Settings(cfg), d)
 	v := MatchView{
@@ -604,7 +653,7 @@ func record(st *beqstore.Store, v MatchView) bool {
 	h := v.Held.Hold
 	isNew, err := st.Enqueue(beqstore.QueueItem{
 		EntryID: v.Held.Entry.ID, Digest: v.Held.Entry.Digest, TitleKey: v.Subject.TitleKey,
-		Title: v.Subject.Title, Year: v.Subject.Year, Label: v.Held.Entry.Label(),
+		Title: QueueTitle(v.Subject), Year: v.Subject.Year, Label: v.Held.Entry.Label(),
 		Kind: string(h.Kind), Category: string(h.Category), Text: h.Text, RelabelTo: h.RelabelTo, Ties: v.Ties,
 	})
 	if err != nil {

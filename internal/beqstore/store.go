@@ -62,9 +62,18 @@ func (s *Store) migrate() error {
 			updated_at INTEGER)`,
 		`CREATE TABLE IF NOT EXISTS beq_matches (
 			title_key TEXT PRIMARY KEY, rating_key TEXT, title TEXT, year INTEGER, data TEXT, scanned_at INTEGER)`,
+		`CREATE TABLE IF NOT EXISTS beq_meta (key TEXT PRIMARY KEY, value TEXT)`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
+			return fmt.Errorf("beqstore: %w", err)
+		}
+	}
+	// columns added later (an existing database gets them; "duplicate column" means it already has them)
+	for _, q := range []string{
+		`ALTER TABLE beq_overrides ADD COLUMN entry_title TEXT`,
+	} {
+		if _, err := s.db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return fmt.Errorf("beqstore: %w", err)
 		}
 	}
@@ -72,6 +81,44 @@ func (s *Store) migrate() error {
 }
 
 func now() int64 { return time.Now().Unix() }
+
+// ---- small settings kept with the data (e.g. which label format saved records use) ----
+
+// Meta returns a stored value, "" when unset
+func (s *Store) Meta(key string) string {
+	var v string
+	_ = s.db.QueryRow(`SELECT COALESCE(value,'') FROM beq_meta WHERE key=?`, key).Scan(&v)
+	return v
+}
+
+// SetMeta stores a value
+func (s *Store) SetMeta(key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`INSERT INTO beq_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
+}
+
+// SetQueueText updates a queue item's title, BEQ label and reason (wording only; status and dates unchanged)
+func (s *Store) SetQueueText(entryID, digest, titleKey, title, label, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE beq_queue SET title=?, label=?, text=? WHERE entry_id=? AND digest=? AND title_key=?`,
+		title, label, text, entryID, digest, titleKey)
+	return err
+}
+
+// ReplaceInLabels rewrites part of the saved BEQ labels of decisions, fixes, overrides and the queue
+func (s *Store) ReplaceInLabels(old, repl string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range []string{"beq_decisions", "beq_fixes", "beq_overrides", "beq_queue"} {
+		if _, err := s.db.Exec(`UPDATE `+t+` SET label=REPLACE(label,?,?) WHERE label LIKE ?`, old, repl, "%"+old+"%"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // ---- decisions ----
 
@@ -222,6 +269,8 @@ type OverrideRow struct {
 	Digest   string `json:"digest"`
 	Title    string `json:"title"`
 	Label    string `json:"label"`
+	// EntryTitle: the pinned BEQ's catalogue title (see beq.Override)
+	EntryTitle string `json:"entryTitle"`
 }
 
 // SetOverride stores an override; mode "" (automatic) removes it
@@ -232,25 +281,25 @@ func (s *Store) SetOverride(o OverrideRow) error {
 		_, err := s.db.Exec(`DELETE FROM beq_overrides WHERE title_key=?`, o.TitleKey)
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO beq_overrides(title_key,mode,entry_id,digest,title,label,updated_at) VALUES(?,?,?,?,?,?,?)
+	_, err := s.db.Exec(`INSERT INTO beq_overrides(title_key,mode,entry_id,digest,title,label,entry_title,updated_at) VALUES(?,?,?,?,?,?,?,?)
 		ON CONFLICT(title_key) DO UPDATE SET mode=excluded.mode, entry_id=excluded.entry_id, digest=excluded.digest,
-		title=excluded.title, label=excluded.label, updated_at=excluded.updated_at`,
-		o.TitleKey, o.Mode, o.EntryID, o.Digest, o.Title, o.Label, now())
+		title=excluded.title, label=excluded.label, entry_title=excluded.entry_title, updated_at=excluded.updated_at`,
+		o.TitleKey, o.Mode, o.EntryID, o.Digest, o.Title, o.Label, o.EntryTitle, now())
 	return err
 }
 
 // Override returns the override for a title, if any
 func (s *Store) Override(titleKey string) (*beq.Override, error) {
-	var mode, id, digest string
-	err := s.db.QueryRow(`SELECT mode,COALESCE(entry_id,''),COALESCE(digest,'') FROM beq_overrides WHERE title_key=?`, titleKey).
-		Scan(&mode, &id, &digest)
+	var mode, id, digest, entryTitle string
+	err := s.db.QueryRow(`SELECT mode,COALESCE(entry_id,''),COALESCE(digest,''),COALESCE(entry_title,'') FROM beq_overrides WHERE title_key=?`, titleKey).
+		Scan(&mode, &id, &digest, &entryTitle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &beq.Override{Mode: beq.OverrideMode(mode), EntryID: id, Digest: digest}, nil
+	return &beq.Override{Mode: beq.OverrideMode(mode), EntryID: id, Digest: digest, EntryTitle: entryTitle}, nil
 }
 
 // ---- decisions for a selection ----

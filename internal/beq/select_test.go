@@ -625,3 +625,29 @@ func TestSeasonZeroSpecials(t *testing.T) {
 		t.Fatalf("unknown season: %s", r.Status)
 	}
 }
+
+// a file with no edition isn't asked "is your file that edition?" when the library has that edition as its own file
+func TestCutForPlainNotOfferedWhenOwned(t *testing.T) {
+	dc := Entry{ID: "dc", Title: "Lethal Weapon", Year: 1987, Author: "aron7awol", Edition: "Directors Cut", AudioTypes: FlexList{"Atmos"}, Language: "English", Digest: "x"}
+	plain := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}
+	s := defaultSettings()
+	s.OfferCutForPlain = true
+	r := Select(plain, []Entry{dc}, s, &Decisions{OwnedEditions: []string{"Director's Cut"}})
+	if r.Status != StatusNoMatch || !strings.Contains(r.Why, "separate file") {
+		t.Fatalf("owned edition: %s %q", r.Status, r.Why)
+	}
+	// another edition in the library doesn't count: still offered
+	if r = Select(plain, []Entry{dc}, s, &Decisions{OwnedEditions: []string{"Extended"}}); r.Status != StatusHeld || r.Held.Hold.Kind != HoldCutForPlain {
+		t.Fatalf("other edition owned: %s %+v", r.Status, r.Held)
+	}
+	// a theatrical copy elsewhere doesn't count either
+	if r = Select(plain, []Entry{dc}, s, &Decisions{OwnedEditions: []string{"Theatrical"}}); r.Status != StatusHeld {
+		t.Fatalf("theatrical owned: %s", r.Status)
+	}
+	// the Director's Cut file itself still loads it
+	file := plain
+	file.Edition = "Director's Cut"
+	if r = Select(file, []Entry{dc}, s, &Decisions{OwnedEditions: []string{""}}); r.Status != StatusLoads {
+		t.Fatalf("dc file: %s %s", r.Status, r.Why)
+	}
+}

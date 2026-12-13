@@ -162,6 +162,9 @@ type Override struct {
 	Mode    OverrideMode
 	EntryID string
 	Digest  string // the version that was pinned; a changed digest asks again
+	// EntryTitle: the pinned BEQ's catalogue title, so a BEQ found by hand ("Find a BEQ") is fetched even when
+	// the title's own search doesn't return it
+	EntryTitle string
 }
 
 // Decision on a held BEQ, keyed by entry ID and valid for one digest only (an updated BEQ asks again)
@@ -180,6 +183,9 @@ type Decisions struct {
 	// TitleBlocks: entry ID -> digest blocked for this title only (a blank BEQ for this cut, a cut BEQ for this
 	// plain file): the same BEQ still loads for the film's other files
 	TitleBlocks map[string]string
+	// OwnedEditions: the editions of the user's other files of this film (same film, separate Plex items), so a
+	// file with no edition isn't asked whether it is an edition the library already has as its own file
+	OwnedEditions []string
 }
 
 func (d *Decisions) decision(e *Entry) (Decision, bool) {

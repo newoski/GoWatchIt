@@ -406,7 +406,11 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	}
 	cutForPlain := false
 	if fit.kind == editionNoMatch && len(fileCut) == 0 && s.OfferCutForPlain && !label.Generic() {
-		// plain file, BEQ for a named cut: offered for review, ranked below any BEQ that fits a plain file
+		// plain file, BEQ for a named cut: offered for review, ranked below any BEQ that fits a plain file;
+		// not when the library has that edition as another file (then this file isn't it)
+		if own := ownedEditionFor(label, d); own != "" {
+			return fmt.Sprintf("made for the %q edition, which you have as a separate file (%s)", strings.TrimSpace(e.Edition), own), false, nil, nil
+		}
 		fit, cutForPlain = editionFit{kind: editionBlankForEdit}, true
 	}
 	if fit.kind == editionNoMatch {
@@ -473,6 +477,20 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		rank[rkVersion] = 1
 	}
 	return "", true, hold, rank
+}
+
+// ownedEditionFor: the user's other file of this film whose edition the BEQ label is for, or ""
+func ownedEditionFor(label Label, d *Decisions) string {
+	if d == nil {
+		return ""
+	}
+	for _, own := range d.OwnedEditions {
+		cut := FileCut(own)
+		if len(cut) > 0 && fitEdition(label, cut).kind == editionMatch {
+			return strings.TrimSpace(own)
+		}
+	}
+	return ""
 }
 
 // alsoCuts: the enabled "also good for this cut" fixes for an entry

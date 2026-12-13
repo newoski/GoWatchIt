@@ -155,6 +155,8 @@ func main() {
 		go eventHandler(ctx, eventChan)
 		// fast start: Kodi's play signal, ahead of Plex's play webhook (see beqflow.RunFastStart)
 		go beqflow.RunFastStart(ctx, func(e models.Event) { enqueueEvent(logger.GetLogger(), eventChan, e) })
+		// saved records written before the current label wording: rewritten once
+		go beqflow.RefreshSaved(beqstore.Get())
 		// init the router
 		port := "9999"
 		log.Debug("Listening on port", slog.String("port", port))

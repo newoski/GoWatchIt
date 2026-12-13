@@ -101,12 +101,12 @@ export default function BeqFixes() {
             <Card>
                 <CardContent className="p-4 space-y-2">
                     <div className="font-semibold text-sm">Add a fix</div>
-                    <div className="text-xs text-muted-foreground">Pick the title, then the BEQ, then what to change. Titles come from the Current matches page (run a scan first).</div>
+                    <div className="text-xs text-muted-foreground">Pick the title, then the BEQ, then what to change. Only titles with at least one BEQ in the catalogue are listed (a fix corrects a catalogue BEQ); they come from the Current matches page (run a scan first). For a title whose BEQ never matched, use "Find a BEQ" in that title's details on Current matches.</div>
                     <div className="flex flex-wrap gap-2 items-center">
                         <input className={`${input} w-48`} placeholder="Filter titles" value={titleSearch} onChange={e => setTitleSearch(e.target.value)} />
                         <select className={`${input} flex-1 min-w-[240px]`} value={titleKey}
                             onChange={e => { setTitleKey(e.target.value); setForm({ ...form, entryId: '', title: '', label: '' }); }}>
-                            <option value="">Choose a title… ({titles.length})</option>
+                            <option value="">Choose a title… ({titles.length} with BEQs)</option>
                             {titles.map(m => <option key={m.subject.titleKey} value={m.subject.titleKey}>{m.subject.title}{m.subject.year ? ` (${m.subject.year})` : ''}{m.subject.file.Edition ? ` · ${m.subject.file.Edition}` : ''}</option>)}
                         </select>
                     </div>
