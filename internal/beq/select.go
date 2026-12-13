@@ -137,7 +137,7 @@ const (
 	rkEditionShared
 	rkEditionExtra
 	rkRes
-	rkTrustUHD
+	rkTrustRes
 	rkAuthor
 	rkSpecific
 	rkSoft
@@ -145,10 +145,12 @@ const (
 	rkLen
 	// rkResMatch sits after the rungs and is never compared: 1 marks a BEQ labelled for the file's resolution
 	rkResMatch = rkLen
+	// rkResBD (never compared): 1 marks a BEQ labelled Blu-ray on a 1080p file
+	rkResBD = rkLen + 1
 )
 
 var rungNames = [rkLen]string{
-	"episode", "edition", "edition", "edition", "resolution label", "UHD preference", "author order",
+	"episode", "edition", "edition", "edition", "resolution label", "disc preference", "author order",
 	"most specific codec list", "tie-break words", "version note",
 }
 
@@ -271,11 +273,18 @@ func curveSafeguard(best *Candidate, ok []*Candidate, d *Decisions, cands []Cand
 		}
 	}
 	w := resWord(file)
-	best.Hold = &Hold{Kind: HoldUHDMix, Text: fmt.Sprintf("%s (author order) and %s (marked %s) differ by %.0f dB below 100 Hz; the %s disc may have a different mix: pick one",
+	kind := HoldUHDMix
+	if file.Resolution == "1080p" {
+		kind = HoldBDMix
+	}
+	best.Hold = &Hold{Kind: kind, Text: fmt.Sprintf("%s (author order) and %s (marked %s) differ by %.0f dB below 100 Hz; the %s disc may have a different mix: pick one",
 		best.Entry.Author, rival.Entry.Author, w, gap, w)}
 	best.Reason, rival.Reason = "pick one: curves differ", "pick one: curves differ"
 	return Result{Status: StatusHeld, Held: best, Ties: []Entry{best.Entry, rival.Entry}, Why: best.Hold.Text, Candidates: cands}, true
 }
+
+// isBluRay: the candidate is marked for Blu-ray (set on the rank by judge: rkResMatch with a 1080p file)
+func isBluRay(c *Candidate) bool { return c.Rank[rkResBD] == 1 }
 
 func resWord(f File) string {
 	if f.Resolution == "1080p" {
@@ -512,7 +521,7 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		fit.kind = editionMatch // approved or thread-confirmed: counts as a match for this cut
 	}
 
-	rank = make([]int, rkLen+1)
+	rank = make([]int, rkLen+2)
 	rank[rkEpisode] = episodeRank
 	rank[rkEditionKind] = fit.kind
 	rank[rkEditionShared] = fit.shared
@@ -524,9 +533,14 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	}
 	if resLabel != "" && resLabel == file.Resolution {
 		rank[rkResMatch] = 1 // not a ranking rung (after every rung); marks a BEQ labelled for this file's resolution
+		if resLabel == "1080p" {
+			rank[rkResBD] = 1
+		}
 	}
-	if resLabel == "uhd" && file.Resolution == "uhd" && containsFold(s.UHDTrusted, e.Author) {
-		rank[rkTrustUHD] = 1 // a UHD BEQ from an author above the trust line beats BEQs not marked UHD
+	if resLabel != "" && resLabel == file.Resolution && containsFold(s.UHDTrusted, e.Author) {
+		// a BEQ marked for the file's disc (UHD for 4K, Blu-ray for 1080p) from an author above the trust line
+		// beats BEQs not marked for it
+		rank[rkTrustRes] = 1
 	}
 	rank[rkAuthor] = -authorRank(e.Author, order)
 	rank[rkSpecific] = -len(e.AudioTypes)
@@ -775,7 +789,10 @@ func winWhy(best *Candidate, ok []*Candidate) string {
 		return "Author preference"
 	case rkEpisode:
 		return "Episode-specific BEQ"
-	case rkTrustUHD:
+	case rkTrustRes:
+		if isBluRay(best) {
+			return "Blu-ray BEQ from a trusted author"
+		}
 		return "UHD BEQ from a trusted author"
 	default:
 		return "Won on " + rungNames[r]

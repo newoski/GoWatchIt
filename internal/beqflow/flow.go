@@ -866,7 +866,7 @@ func holdText(v MatchView) string {
 		return v.Why
 	}
 	switch v.Held.Hold.Kind {
-	case beq.HoldTie, beq.HoldUHDMix:
+	case beq.HoldTie, beq.HoldUHDMix, beq.HoldBDMix:
 		return v.Held.Hold.Text
 	default:
 		return v.Held.Entry.Label() + " · " + v.Held.Hold.Text

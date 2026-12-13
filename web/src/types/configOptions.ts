@@ -292,8 +292,8 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             },
             {
                 key: 'uhdtrustthrough',
-                label: 'Prefer UHD BEQs From',
-                description: 'For a 4K file, a BEQ marked UHD (in its edition or note) from these authors wins over BEQs not marked UHD, even from a higher author. UHD BEQs from authors below the line never win on their own: if their bass differs by more than 10 dB from the pick, the title waits in the review queue ("UHD mix differs").',
+                label: 'Prefer UHD / Blu-ray BEQs From',
+                description: 'A BEQ marked for your disc (UHD for a 4K file, Blu-ray for a 1080p file; in its edition or note) from these authors wins over BEQs not marked for it, even from a higher author. Marked BEQs from authors below the line never win on their own: if their bass differs by more than 10 dB from the pick, the title waits in the review queue ("UHD mix differs" / "Blu-ray mix differs").',
                 type: 'uhdTrustLine', wide: true,
                 section: 'ezbeq',
                 group: 'Authors'

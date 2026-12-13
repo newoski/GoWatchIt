@@ -211,7 +211,7 @@ export function UHDTrustLinePicker({ value, order, onChange }: { value: string; 
                 {list.map((a, i) => (
                     <div key={a}>
                         <span className={i <= cut ? '' : 'text-muted-foreground'}>{i + 1}. {a}</span>
-                        {i === cut && i < list.length - 1 && <div className="my-1 border-t-2 border-dashed border-primary text-[10px] uppercase tracking-wide text-primary pt-0.5">UHD preference ends here</div>}
+                        {i === cut && i < list.length - 1 && <div className="my-1 border-t-2 border-dashed border-primary text-[10px] uppercase tracking-wide text-primary pt-0.5">Disc preference ends here</div>}
                     </div>
                 ))}
                 {list.length === 0 && <div className="text-muted-foreground">Set Preferred Authors first.</div>}

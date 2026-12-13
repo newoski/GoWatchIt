@@ -128,7 +128,8 @@ type Settings struct {
 	// OfferCutForPlain: a plain file whose only BEQs name a cut ("Final Cut", "Extended") gets that BEQ in the
 	// review queue instead of no match (GoWatchIt's old "loose edition matching" loaded it without asking)
 	OfferCutForPlain bool
-	// UHDTrusted: authors whose BEQ marked UHD (edition or note) beats BEQs not marked UHD for a 4K file
+	// UHDTrusted: authors whose BEQ marked for the file's disc (UHD for 4K, Blu-ray for 1080p; edition or note) beats
+	// BEQs not marked for it
 	UHDTrusted []string
 }
 
@@ -223,6 +224,7 @@ const (
 	HoldSpecial      HoldKind = "special"       // season 0 special, and the BEQ isn't made for season 0
 	HoldTie          HoldKind = "tie"
 	HoldUHDMix       HoldKind = "uhd_mix" // author order picked an unmarked BEQ; a UHD one's bass differs a lot
+	HoldBDMix        HoldKind = "bd_mix"  // the same for a Blu-ray file and a BEQ marked Blu-ray
 	HoldPinUpdated   HoldKind = "pin_updated"
 )
 

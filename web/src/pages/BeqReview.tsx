@@ -15,11 +15,12 @@ const KIND_TEXT: Record<string, string> = {
     special: 'Season 0 special',
     tie: 'Tie',
     uhd_mix: 'UHD mix differs',
+    bd_mix: 'Blu-ray mix differs',
     pin_updated: 'Manual Override BEQ updated',
 };
 
 // kinds where each item needs its own pick, so there's no Approve all / Block all
-const PICK_EACH = new Set(['tie', 'uhd_mix']);
+const PICK_EACH = new Set(['tie', 'uhd_mix', 'bd_mix']);
 
 const STATUS_TEXT: Record<string, string> = {
     approved: 'Approved',

@@ -171,17 +171,17 @@ export default function Logic() {
                         <Rung title="Episode-specific">A BEQ made for this episode beats one for the whole season.</Rung>
                         <Rung title="Best edition fit">The BEQ that names your file's edition most closely.</Rung>
                         <Rung title="Disc label">A BEQ marked for the other format (Blu-ray on a 4K file) drops below the rest. Read from its edition or its note.</Rung>
-                        <Rung highlight title="UHD preference (4K files)">
+                        <Rung highlight title="Disc preference">
                             {cut >= 0
-                                ? <>A BEQ marked UHD from <b>{order.slice(0, cut + 1).join(', ')}</b> beats BEQs not marked UHD, even from a higher author.</>
-                                : <>Off: no author gets it (set "Prefer UHD BEQs From" in Configuration).</>}
+                                ? <>A BEQ marked for your disc (UHD for a 4K file, Blu-ray for a 1080p file) from <b>{order.slice(0, cut + 1).join(', ')}</b> beats BEQs not marked for it, even from a higher author.</>
+                                : <>Off: no author gets it (set "Prefer UHD / Blu-ray BEQs From" in Configuration).</>}
                         </Rung>
                         <Rung highlight title="Author order">
                             <span className="flex flex-wrap items-center gap-1 pt-1">
                                 {order.map((a, i) => (
                                     <span key={a} className="flex items-center gap-1">
-                                        <Chip dim={cut >= 0 && i > cut}>{a}{cut >= 0 && i <= cut ? ' · UHD' : ''}</Chip>
-                                        {i === cut && i < order.length - 1 && <span className="mx-1 h-5 border-l-2 border-dashed border-violet-500" title="UHD preference ends here" />}
+                                        <Chip dim={cut >= 0 && i > cut}>{a}{cut >= 0 && i <= cut ? ' · disc' : ''}</Chip>
+                                        {i === cut && i < order.length - 1 && <span className="mx-1 h-5 border-l-2 border-dashed border-violet-500" title="Disc preference ends here" />}
                                         {i < order.length - 1 && i !== cut && <span className="text-muted-foreground">›</span>}
                                     </span>
                                 ))}
@@ -196,8 +196,8 @@ export default function Logic() {
                 </div>
                 <Rule title="Same filters">BEQs with identical filters under different labels aren't a real choice: one is used.</Rule>
                 <Rule title="Still tied">Equal on everything: waits in the review queue as "Tie" for you to pick one.</Rule>
-                <Rule wide title="UHD mix differs">
-                    A 4K file whose pick isn't marked UHD, while an author below the UHD line has one marked UHD with bass more than 10 dB apart: the UHD disc may have a different mix, so it waits for you to pick.
+                <Rule wide title="UHD / Blu-ray mix differs">
+                    The pick isn't marked for your disc, while an author below the line has one marked for it (UHD for a 4K file, Blu-ray for a 1080p file) with bass more than 10 dB apart: that disc may have a different mix, so it waits for you to pick.
                 </Rule>
             </Stage>
             <Down text="one winner" />

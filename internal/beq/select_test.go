@@ -797,3 +797,30 @@ func TestNoteResolution(t *testing.T) {
 		t.Fatalf("Blu-ray note on a 4K file: %s %v", r.Status, r.Chosen)
 	}
 }
+
+// the trust line for Blu-ray files: a BEQ marked Blu-ray (note) from a trusted author beats an unmarked one
+func TestBluRayTrustLine(t *testing.T) {
+	es := []Entry{
+		{ID: "a", Title: "Pirates", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 7.1"}, Digest: "d"},
+		{ID: "k", Title: "Pirates", Author: "kaelaria", AudioTypes: []string{"DTS-HD MA 7.1"}, Note: "Blu-ray", Digest: "d"},
+	}
+	bd := File{Codec: "DTS-HD MA 7.1", Resolution: "1080p", Languages: english()}
+	s := defaultSettings()
+	s.UHDTrusted = []string{"aron7awol", "t1g8rsfan", "mobe1969", "mikejl", "kaelaria"}
+	r := Select(bd, es, s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "kaelaria" || r.Why != "Blu-ray BEQ from a trusted author" {
+		t.Fatalf("trusted Blu-ray: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	// below the line: author order (these entries have no filters, so no curve check)
+	s.UHDTrusted = []string{"aron7awol"}
+	r = Select(bd, es, s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+		t.Fatalf("untrusted Blu-ray: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	// a 4K file: the Blu-ray mark counts against kaelaria's BEQ
+	s.UHDTrusted = []string{"aron7awol", "kaelaria"}
+	r = Select(File{Codec: "DTS-HD MA 7.1", Resolution: "uhd", Languages: english()}, es, s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+		t.Fatalf("4K: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+}

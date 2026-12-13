@@ -171,7 +171,7 @@ func approveItem(st *beqstore.Store, it *beqstore.QueueItem, pickID string) erro
 			return err
 		}
 		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
-	case beq.HoldTie, beq.HoldUHDMix:
+	case beq.HoldTie, beq.HoldUHDMix, beq.HoldBDMix:
 		pick := pickID
 		if pick == "" {
 			pick = it.EntryID
@@ -297,7 +297,7 @@ func beqUndo(c *gin.Context) {
 		if it.Status == "approved" {
 			err = st.DeleteFixFor(it.EntryID, string(beq.FixAlsoCut), it.RelabelTo)
 		}
-	case beq.HoldKind(it.Kind) == beq.HoldTie, beq.HoldKind(it.Kind) == beq.HoldUHDMix:
+	case beq.HoldKind(it.Kind) == beq.HoldTie, beq.HoldKind(it.Kind) == beq.HoldUHDMix, beq.HoldKind(it.Kind) == beq.HoldBDMix:
 		for _, t := range it.Ties {
 			if err == nil {
 				err = st.Undecide(t.ID)
@@ -362,7 +362,7 @@ func beqBulk(c *gin.Context) {
 		return
 	}
 	switch beq.HoldKind(b.Kind) {
-	case beq.HoldTie, beq.HoldUHDMix:
+	case beq.HoldTie, beq.HoldUHDMix, beq.HoldBDMix:
 		fail(c, http.StatusBadRequest, errors.New("ties need a pick each"))
 		return
 	case beq.HoldWarning, beq.HoldAI, beq.HoldBlankEdition, beq.HoldCutForPlain, beq.HoldSpecial, beq.HoldPinUpdated:
