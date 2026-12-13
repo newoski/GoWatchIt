@@ -10,10 +10,10 @@ import { beqApi, entryLabel, type QueueItem } from '../types/beq';
 const KIND_TEXT: Record<string, string> = {
     warning: 'Author warning',
     ai: 'AI-made',
-    blank_edition: 'BEQ names no edition; your file has one',
-    cut_for_plain: 'BEQ for an edition; your file names none',
-    special: 'Series BEQ for a season 0 special',
-    tie: 'Tie: pick one',
+    blank_edition: 'Edition: BEQ has none',
+    cut_for_plain: 'Edition: file has none',
+    special: 'Season 0 special',
+    tie: 'Tie',
     pin_updated: 'Pinned BEQ updated',
 };
 

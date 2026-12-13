@@ -108,7 +108,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             {
                 key: 'kodifaststart',
                 label: 'Use Kodi Playback Signals',
-                description: 'Loads the BEQ about 7 s faster when Kodi starts, and acts as a safety net when Plex misses a resume or stop. Off = Plex\'s slower signals only.',
+                description: 'Loads the BEQ about 7 s faster when Kodi starts, and acts as a safety net when Plex misses a pause, resume or stop. Off = Plex\'s slower signals only.',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq',
@@ -162,7 +162,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 label: 'Kodi Check Interval',
                 description: 'How often GoWatchIt asks Kodi which track is playing.',
                 type: 'numberChoice',
-                options: [{ label: 'Default (5 s)', value: '0' }, { label: '2 s', value: '2' }, { label: '3 s', value: '3' }, { label: '5 s', value: '5' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }, { label: '30 s', value: '30' }],
+                options: [{ label: '2 s', value: '2' }, { label: '3 s', value: '3' }, { label: '5 s (default)', value: '0' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }, { label: '30 s', value: '30' }],
                 section: 'ezbeq',
                 group: 'Kodi'
             },
@@ -171,7 +171,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 label: 'Checks Before a Switch Counts',
                 description: 'A new track must show on this many checks in a row before the BEQ changes, so flicking through tracks doesn\'t reload BEQs.',
                 type: 'numberChoice',
-                options: [{ label: 'Default (2 checks)', value: '0' }, { label: '1 check (switch at once)', value: '1' }, { label: '2 checks', value: '2' }, { label: '3 checks', value: '3' }, { label: '4 checks', value: '4' }, { label: '5 checks', value: '5' }],
+                options: [{ label: '1 check (switch at once)', value: '1' }, { label: '2 checks (default)', value: '0' }, { label: '3 checks', value: '3' }, { label: '4 checks', value: '4' }, { label: '5 checks', value: '5' }],
                 section: 'ezbeq',
                 group: 'Kodi'
             },
@@ -180,7 +180,7 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 label: 'Kodi Answer Timeout',
                 description: 'How long to wait for Kodi before using the track Plex has stored.',
                 type: 'numberChoice',
-                options: [{ label: 'Default (4 s)', value: '0' }, { label: '2 s', value: '2' }, { label: '4 s', value: '4' }, { label: '6 s', value: '6' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }],
+                options: [{ label: '2 s', value: '2' }, { label: '4 s (default)', value: '0' }, { label: '6 s', value: '6' }, { label: '10 s', value: '10' }, { label: '15 s', value: '15' }],
                 section: 'ezbeq',
                 group: 'Kodi'
             },

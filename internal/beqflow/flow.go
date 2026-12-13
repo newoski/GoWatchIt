@@ -789,6 +789,7 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 			// each callback acts only for the playback that started this watch, never a newer one
 			o.OnResume = func(idx int) { reapply(ps, idx, true) }
 			o.OnStop = func() { onKodiStop(ps) }
+			o.OnPause = func() { onKodiPause(ps) }
 		}
 		watcher.StartWith(s.kodiWatch, o)
 	}
@@ -963,6 +964,33 @@ func onKodiStop(want *playState) {
 		req := p.req
 		unload(log, beqClient, &req)
 		notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · Kodi stopped", p.subject.Title, p.subject.Year))
+	}
+}
+
+// onKodiPause: Kodi is paused and Plex sent no pause webhook: unload, as a pause webhook would. The play state is
+// kept, so Kodi playing again reloads the BEQ (OnResume).
+func onKodiPause(want *playState) {
+	log := logger.GetLogger()
+	cfg := config.GetEZBeqConfig()
+	beqClient, err := ezbeq.NewClient()
+	if err != nil {
+		log.Error("ezBEQ client", slog.Any("error", err))
+		return
+	}
+	ha, _ := homeassistant.NewClient()
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	playMu.Lock()
+	p := lastPlay
+	playMu.Unlock()
+	if p == nil || (want != nil && p != want) {
+		return
+	}
+	log.Warn("Kodi paused but Plex sent no pause: unloading", slog.String("title", p.subject.Title))
+	if beqClient.IsProfileLoaded() {
+		req := p.req
+		unload(log, beqClient, &req)
+		notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · Kodi paused", p.subject.Title, p.subject.Year))
 	}
 }
 

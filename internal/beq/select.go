@@ -656,14 +656,18 @@ func noMatchWhy(codec string, cands []Candidate) string {
 			return "BEQs exist for your track, but none fit: " + c.Reason
 		}
 	}
-	return fmt.Sprintf("No BEQ for your track (%s)", orUnknown(codec))
+	return fmt.Sprintf("No BEQ for this track (%s)", orUnknown(codec))
 }
 
 func winWhy(best *Candidate, ok []*Candidate) string {
 	if len(ok) == 1 {
 		return "Only BEQ for your track"
 	}
-	return "Won on " + rungNames[firstDiff(best.Rank, ok[1].Rank)]
+	if r := firstDiff(best.Rank, ok[1].Rank); r == rkAuthor {
+		return "Author preference"
+	} else {
+		return "Won on " + rungNames[r]
+	}
 }
 
 // codec spellings found in the catalogue that mean the same audio type

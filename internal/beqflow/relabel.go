@@ -162,6 +162,8 @@ var oldWording = []struct {
 	{regexp.MustCompile(`Blank BEQ \(no cut named\) and your file is (.*): use it for this cut\?`),
 		`This BEQ doesn't name an edition, and your file is the $1 edition: use it for this edition?`},
 	{regexp.MustCompile(`a different cut \(([^)]*)\)`), `a different edition ($1)`},
+	{regexp.MustCompile(`^No BEQ for your track \(`), `No BEQ for this track (`},
+	{regexp.MustCompile(`^Won on author order$`), `Author preference`},
 	{regexp.MustCompile(`(?i)("[^"]*\b(?:edition|cut|version|release)s?") edition\b`), `$1`},
 	{regexp.MustCompile(`(?i)\bthe ([^.:?"]*\b(?:edition|cut|version|release)s?) edition\b`), `the $1`},
 }
@@ -186,9 +188,10 @@ func newWording(s string) string {
 
 // labelFormat is the version of the saved wording; bump it when labels or queue titles change, and the next start
 // rewrites the saved records once
-const labelFormat = "4" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
+const labelFormat = "5" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
 // 3: no "Extended Edition edition"; queue episode names from the file name when Plex has only the show name
 // 4: also when Plex's name is a placeholder ("Episode 3"), e.g. season 0 specials
+// 5: "No BEQ for this track (…)", "Author preference"
 
 // RefreshSaved rewrites the wording saved before the current label format: each match record's chosen label
 // (and its BEQ list, which then carries GoWatchIt's labels), the review queue's titles and labels, and the labels

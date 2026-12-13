@@ -307,3 +307,35 @@ func TestBackstopStandsDownOnWebhook(t *testing.T) {
 		t.Fatalf("backstop resumed after the webhook arrived: %d", calls.Load())
 	}
 }
+
+// Kodi paused with no pause webhook: one OnPause, then playing again calls OnResume; a pause webhook that comes in
+// time means no OnPause
+func TestBackstopPause(t *testing.T) {
+	st := &kodiState{}
+	st.playing.Store(true)
+	srv := stateKodi(t, st)
+	defer srv.Close()
+	var paused, resumed atomic.Int32
+	w := &Watcher{}
+	w.StartWith(NewClient(srv.URL, "", ""), WatchOptions{Start: 0, Tracks: 2, Every: 20 * time.Millisecond, Confirm: 2,
+		OnResume: func(int) { resumed.Add(1) }, OnStop: func() {}, OnPause: func() { paused.Add(1) }})
+	defer w.Stop()
+	time.Sleep(60 * time.Millisecond)
+	st.paused.Store(true)
+	time.Sleep(150 * time.Millisecond)
+	if paused.Load() != 1 || resumed.Load() != 0 {
+		t.Fatalf("Kodi paused: paused %d resumed %d", paused.Load(), resumed.Load())
+	}
+	st.paused.Store(false)
+	time.Sleep(150 * time.Millisecond)
+	if paused.Load() != 1 || resumed.Load() != 1 {
+		t.Fatalf("Kodi playing again: paused %d resumed %d", paused.Load(), resumed.Load())
+	}
+	// Plex's pause webhook arrives first: the watch is paused already, no OnPause
+	w.SetPaused(true)
+	st.paused.Store(true)
+	time.Sleep(150 * time.Millisecond)
+	if paused.Load() != 1 {
+		t.Fatalf("pause webhook came: paused %d", paused.Load())
+	}
+}

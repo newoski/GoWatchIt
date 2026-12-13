@@ -5,7 +5,7 @@ import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useToast } from '../components/providers/toast';
-import { beqApi, entryLabel, type BeqEntry, type BeqMatch, type Classification, type ScanStatus } from '../types/beq';
+import { beqApi, entryLabel, type BeqEntry, type BeqMatch, type ScanStatus } from '../types/beq';
 
 const FILTERS = ['All', 'Loads', 'Held', 'No match', 'Overridden'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -30,22 +30,10 @@ export default function BeqMatches() {
     const [filter, setFilter] = useState<Filter>('All');
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState<string | null>(null);
-    const [testPath, setTestPath] = useState('');
-    const [testTitle, setTestTitle] = useState('');
-    const [tested, setTested] = useState<Classification | null>(null);
     // "Find a BEQ": a catalogue search, to pin a BEQ that didn't match this title on its own
     const [findText, setFindText] = useState('');
     const [found, setFound] = useState<BeqEntry[] | null>(null);
     const [finding, setFinding] = useState(false);
-
-    const checkFile = async () => {
-        try {
-            const q = new URLSearchParams({ path: testPath, title: testTitle });
-            setTested(await beqApi<Classification>(`/classify?${q.toString()}`));
-        } catch (e) {
-            addToast({ title: 'Check a file', description: (e as Error).message, variant: 'destructive' });
-        }
-    };
 
     const load = async () => {
         try {
@@ -287,35 +275,6 @@ export default function BeqMatches() {
                 </CardContent>
             </Card>
 
-            <Card className="mb-4">
-                <CardContent className="p-4 space-y-2">
-                    <div className="text-sm font-medium">Check a file: movie or TV episode?</div>
-                    <div className="text-xs text-muted-foreground">
-                        Files in a Plex TV library are always TV episodes. Anywhere else, the Media Folders setting decides (movies, tv or both);
-                        a folder not listed counts as both: a file is a TV episode if its name has a season and episode in it
-                        (e.g. <code>Show.Name.101.Title.mkv</code>, <code>Show - S01E02.mkv</code>, <code>Show - 1x02.mkv</code>), otherwise a movie.
-                        Paste a path as Plex shows it (Get Info → Files) to check it with your current settings.
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-[2] min-w-[min(240px,100%)]"
-                            placeholder="File path, e.g. /media/Movies/Agatha.All.Along.101.Seekest.Thou.The.Road.mkv" value={testPath} onChange={e => setTestPath(e.target.value)} />
-                        <input className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1 min-w-[160px]"
-                            placeholder="Plex title (optional)" value={testTitle} onChange={e => setTestTitle(e.target.value)} />
-                        <Button size="sm" onClick={checkFile} disabled={!testPath && !testTitle}>Check</Button>
-                    </div>
-                    {tested && (
-                        <div className="text-sm">
-                            <b>{tested.kind === 'episode' ? 'TV episode' : tested.kind === 'clip' ? 'Post-credits clip' : 'Movie'}</b>
-                            {tested.kind === 'episode' && ` · show "${tested.show}"${tested.season ? ` · season ${tested.season}, episode ${tested.episode}` : ' · no season/episode found'}`}
-                            {tested.kind === 'clip' && ` · uses "${tested.film}"'s BEQ`}
-                            <div className="text-xs text-muted-foreground">{tested.how}</div>
-                            {tested.skipped && <div className="text-xs">No BEQ for this file: {tested.skipWhy}</div>}
-                            {(tested.warnings || []).map(w => <div key={w} className="text-xs text-destructive">{w}</div>)}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
             <Card>
                 <CardContent className="p-0 overflow-x-auto">
                     <table className="w-full min-w-[34rem] md:min-w-0 text-sm">
@@ -324,7 +283,7 @@ export default function BeqMatches() {
                                 <th className="p-2">Title</th>
                                 <th className="p-2">Status</th>
                                 <th className="p-2">Will load</th>
-                                <th className="p-2 hidden md:table-cell">Why</th>
+                                <th className="p-2 hidden md:table-cell">Reason</th>
                                 <th className="p-2">BEQ choice</th>
                             </tr>
                         </thead>

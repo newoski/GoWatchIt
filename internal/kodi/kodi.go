@@ -179,6 +179,9 @@ type WatchOptions struct {
 	// OnStop: Kodi has reported nothing playing for backstopPolls polls in a row after playing, and no stop
 	// webhook has ended this watch. The watch ends after it.
 	OnStop func()
+	// OnPause: Kodi has been paused for backstopPolls polls and backstopWait, and no pause webhook (SetPaused)
+	// came. The watch then counts as paused: Kodi playing again calls OnResume.
+	OnPause func()
 }
 
 // backstopPolls and backstopWait: a resume or stop must hold for this many polls in a row and this long before the
@@ -215,8 +218,8 @@ func (w *Watcher) StartWith(c *Client, o WatchOptions) {
 	go func() {
 		current, candidate, seen := o.Start, -1, 0
 		file := ""
-		playing, polls, gone, back := false, 0, 0, 0
-		var goneSince, backSince time.Time
+		playing, polls, gone, back, still := false, 0, 0, 0, 0
+		var goneSince, backSince, stillSince time.Time
 		held := func(n int, since time.Time) bool { return n >= backstopPolls && time.Since(since) >= backstopWait }
 		t := time.NewTicker(o.Every)
 		defer t.Stop()
@@ -282,6 +285,21 @@ func (w *Watcher) StartWith(c *Client, o WatchOptions) {
 				}
 				continue
 			}
+			if p.Speed == 0 && o.OnPause != nil {
+				// paused in Kodi and Plex hasn't said so: after the same wait as a missed resume or stop
+				if still++; still == 1 {
+					stillSince = time.Now()
+				}
+				if held(still, stillSince) && !w.paused.Load() {
+					still, back = 0, 0
+					w.paused.Store(true)
+					if ctx.Err() == nil {
+						o.OnPause()
+					}
+				}
+				continue
+			}
+			still = 0
 			if !o.FollowSwitches || o.OnSwitch == nil || !lined {
 				continue // not following switches, or Kodi's track list doesn't line up with Plex's
 			}

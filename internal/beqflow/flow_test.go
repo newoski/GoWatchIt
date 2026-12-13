@@ -674,6 +674,22 @@ func TestKodiBackstopResumeAndStop(t *testing.T) {
 	if last, _, _, _ := ez.state(); last != "aron" {
 		t.Fatalf("after Kodi resumed: %s", last)
 	}
+	// Kodi paused, no pause webhook: unloaded and notified; a stale watch's pause does nothing; playing again reloads
+	onKodiPause(&playState{})
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("a stale watch's pause unloaded the playing title: %s", last)
+	}
+	onKodiPause(nil)
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("after Kodi paused: %s", last)
+	}
+	if m := ha.messages(); !strings.Contains(m[len(m)-1], "Kodi paused") {
+		t.Fatalf("notifications %v", m)
+	}
+	onKodiResume(1)
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("after Kodi resumed from its own pause: %s", last)
+	}
 	st := beqstore.Get()
 	row, _ := st.Match("plex:12339")
 	if !strings.Contains(string(row), `"source":"kodi resume"`) {
