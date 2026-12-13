@@ -25,10 +25,56 @@ func QueueTitle(s Subject) string {
 	case ep > 0:
 		parts = append(parts, fmt.Sprintf("%d%02d", se, ep))
 	}
-	if name := episodeName(s); name != "" {
+	name := episodeName(s)
+	if punctOrCase.ReplaceAllString(strings.ToLower(name), "") == punctOrCase.ReplaceAllString(strings.ToLower(s.Parent), "") {
+		name = nameFromFile(s.FileName, s.File.Season, s.File.Episode) // Plex's title is only the show name
+	}
+	if name != "" {
 		parts = append(parts, name)
 	}
 	return strings.Join(parts, " · ")
+}
+
+var fileJunk = regexp.MustCompile(`(?i)^(\d{3,4}p|web(-?dl|rip)?|blu-?ray|bdrip|remux|hdr(10)?|dv|dovi|uhd|x26[45]|h\.?26[45]|hevc|dts(-?hd)?|truehd|atmos|e?ac3|ddp?(\d\.\d)?|aac|flac|ma|repack|proper|\d\.\d)$`)
+
+// nameFromFile: the episode name in a file name after its episode tag ("VisionQuest.107.Immolation.WEB-DL.2160p.mkv"
+// -> "Immolation"); "" when there's none
+func nameFromFile(file string, season, episode int) string {
+	base := file
+	if i := strings.LastIndexAny(base, "/\\"); i >= 0 {
+		base = base[i+1:]
+	}
+	if i := strings.LastIndex(base, "."); i > 0 {
+		base = base[:i]
+	}
+	words := strings.FieldsFunc(base, func(r rune) bool { return r == '.' || r == '_' || r == ' ' })
+	tags := []*regexp.Regexp{regexp.MustCompile(fmt.Sprintf(`(?i)^s0*%de0*%d(-?e?\d+)*$`, season, episode))}
+	if season > 0 && episode > 0 {
+		tags = append(tags, regexp.MustCompile(fmt.Sprintf(`^%d%02d$`, season, episode)), regexp.MustCompile(fmt.Sprintf(`(?i)^%dx0*%d$`, season, episode)))
+	}
+	for i, w := range words {
+		hit := false
+		for _, t := range tags {
+			if t.MatchString(w) {
+				hit = true
+			}
+		}
+		if !hit {
+			continue
+		}
+		var name []string
+		for _, n := range words[i+1:] {
+			if n == "-" {
+				continue
+			}
+			if fileJunk.MatchString(n) {
+				break
+			}
+			name = append(name, n)
+		}
+		return strings.Join(name, " ")
+	}
+	return ""
 }
 
 var (
@@ -79,19 +125,32 @@ var oldWording = []struct {
 	{regexp.MustCompile(`Blank BEQ \(no cut named\) and your file is (.*): use it for this cut\?`),
 		`This BEQ doesn't name an edition, and your file is the $1 edition: use it for this edition?`},
 	{regexp.MustCompile(`a different cut \(([^)]*)\)`), `a different edition ($1)`},
+	{regexp.MustCompile(`(?i)("[^"]*\b(?:edition|cut|version|release)s?") edition\b`), `$1`},
+	{regexp.MustCompile(`(?i)\bthe ([^.:?"]*\b(?:edition|cut|version|release)s?) edition\b`), `the $1`},
 }
+
+// the first wording of the "you have that edition as a separate file" reason
+var ownedOld = regexp.MustCompile(`made for the ("[^"]*")(?: edition)?, which you have as a separate file \(([^)"]*)\)`)
 
 // newWording rewrites the old "cut" sentences in a saved reason or hold text
 func newWording(s string) string {
 	for _, w := range oldWording {
 		s = w.re.ReplaceAllString(s, w.repl)
 	}
-	return s
+	return ownedOld.ReplaceAllStringFunc(s, func(m string) string {
+		g := ownedOld.FindStringSubmatch(m)
+		beqEd, own := strings.Trim(g[1], `"`), g[2]
+		if punctOrCase.ReplaceAllString(strings.ToLower(beqEd), "") == punctOrCase.ReplaceAllString(strings.ToLower(own), "") {
+			return fmt.Sprintf("made for the %s, which you have as a separate file", g[1])
+		}
+		return fmt.Sprintf("made for the %s, which you have as a separate file (%q)", g[1], own)
+	})
 }
 
 // labelFormat is the version of the saved wording; bump it when labels or queue titles change, and the next start
 // rewrites the saved records once
-const labelFormat = "2" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
+const labelFormat = "3" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
+// 3: no "Extended Edition edition"; queue episode names from the file name when Plex has only the show name
 
 // RefreshSaved rewrites the wording saved before the current label format: each match record's chosen label
 // (and its BEQ list, which then carries GoWatchIt's labels), the review queue's titles and labels, and the labels

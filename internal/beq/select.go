@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Select picks the BEQ for a file from the catalogue entries for its title.
@@ -409,7 +410,7 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		// plain file, BEQ for a named cut: offered for review, ranked below any BEQ that fits a plain file;
 		// not when the library has that edition as another file (then this file isn't it)
 		if own := ownedEditionFor(label, d); own != "" {
-			return fmt.Sprintf("made for the %q edition, which you have as a separate file (%s)", strings.TrimSpace(e.Edition), own), false, nil, nil
+			return ownedReason(e.Edition, own), false, nil, nil
 		}
 		fit, cutForPlain = editionFit{kind: editionBlankForEdit}, true
 	}
@@ -427,12 +428,12 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	case cutForPlain:
 		hold = &Hold{
 			Kind: HoldCutForPlain, RelabelTo: "",
-			Text: fmt.Sprintf("Your file doesn't name an edition; the only BEQ for its track is for the \"%s\" edition. Is your file that edition?", strings.TrimSpace(e.Edition)),
+			Text: fmt.Sprintf("Your file doesn't name an edition; the only BEQ for its track is for the %s. Is your file that edition?", quotedEdition(e.Edition)),
 		}
 	case fit.kind == editionBlankForEdit:
 		hold = &Hold{
 			Kind: HoldBlankEdition, RelabelTo: joinCut(fileCut),
-			Text: fmt.Sprintf("This BEQ doesn't name an edition, and your file is the %s edition: use it for this edition?", strings.TrimSpace(file.Edition)),
+			Text: fmt.Sprintf("This BEQ doesn't name an edition, and your file is the %s: use it for this edition?", editionPhrase(file.Edition)),
 		}
 	case warn != "":
 		cat := categorize(warn)
@@ -477,6 +478,37 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		rank[rkVersion] = 1
 	}
 	return "", true, hold, rank
+}
+
+var editionWord = regexp.MustCompile(`(?i)\b(edition|cut|version|release)s?$`)
+
+// editionPhrase: "Extended" -> "Extended edition", "Extended Edition" / "Director's Cut" unchanged
+func editionPhrase(name string) string {
+	name = strings.TrimSpace(name)
+	if editionWord.MatchString(name) {
+		return name
+	}
+	return name + " edition"
+}
+
+// quotedEdition: `"Unrated" edition`, `"Extended Cut"`
+func quotedEdition(name string) string {
+	name = strings.TrimSpace(name)
+	if editionWord.MatchString(name) {
+		return fmt.Sprintf("%q", name)
+	}
+	return fmt.Sprintf("%q edition", name)
+}
+
+// ownedReason: why a BEQ isn't offered to a file with no edition: the library has that edition as another file
+func ownedReason(beqEdition, owned string) string {
+	norm := func(s string) string {
+		return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), "")
+	}
+	if norm(beqEdition) == norm(owned) {
+		return fmt.Sprintf("made for the %s, which you have as a separate file", quotedEdition(beqEdition))
+	}
+	return fmt.Sprintf("made for the %s, which you have as a separate file (%q)", quotedEdition(beqEdition), strings.TrimSpace(owned))
 }
 
 // ownedEditionFor: the user's other file of this film whose edition the BEQ label is for, or ""

@@ -633,9 +633,10 @@ func TestCutForPlainNotOfferedWhenOwned(t *testing.T) {
 	s := defaultSettings()
 	s.OfferCutForPlain = true
 	r := Select(plain, []Entry{dc}, s, &Decisions{OwnedEditions: []string{"Director's Cut"}})
-	if r.Status != StatusNoMatch || !strings.Contains(r.Why, "separate file") {
+	if r.Status != StatusNoMatch || !strings.HasSuffix(r.Why, `made for the "Directors Cut", which you have as a separate file`) {
 		t.Fatalf("owned edition: %s %q", r.Status, r.Why)
 	}
+
 	// another edition in the library doesn't count: still offered
 	if r = Select(plain, []Entry{dc}, s, &Decisions{OwnedEditions: []string{"Extended"}}); r.Status != StatusHeld || r.Held.Hold.Kind != HoldCutForPlain {
 		t.Fatalf("other edition owned: %s %+v", r.Status, r.Held)
@@ -649,5 +650,22 @@ func TestCutForPlainNotOfferedWhenOwned(t *testing.T) {
 	file.Edition = "Director's Cut"
 	if r = Select(file, []Entry{dc}, s, &Decisions{OwnedEditions: []string{""}}); r.Status != StatusLoads {
 		t.Fatalf("dc file: %s %s", r.Status, r.Why)
+	}
+}
+
+func TestEditionWording(t *testing.T) {
+	for in, want := range map[string]string{"Extended": "Extended edition", "Extended Edition": "Extended Edition", "Director's Cut": "Director's Cut", "Minus Color Edition": "Minus Color Edition", "Unrated": "Unrated edition"} {
+		if got := editionPhrase(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	if got := quotedEdition("Extended Cut"); got != `"Extended Cut"` {
+		t.Error(got)
+	}
+	if got := quotedEdition("Unrated"); got != `"Unrated" edition` {
+		t.Error(got)
+	}
+	if got := ownedReason("Unrated Cut", "Unrated"); got != `made for the "Unrated Cut", which you have as a separate file ("Unrated")` {
+		t.Error(got)
 	}
 }

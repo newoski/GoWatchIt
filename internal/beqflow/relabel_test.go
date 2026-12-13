@@ -26,6 +26,10 @@ func TestQueueTitle(t *testing.T) {
 		{ep("Daredevil Born Again S01E02 · Daredevil: Born Again: Optics", "Daredevil Born Again", 1, 2), "Daredevil Born Again · 102 · Optics"},
 		{ep("Hawkeye: Echoes", "Hawkeye", 1, 3), "Hawkeye · 103 · Echoes"},
 		{ep("Loki S02E04", "Loki", 2, 4), "Loki · 204 · Loki S02E04"},
+		{Subject{Kind: KindEpisode, Title: "VisionQuest", Parent: "VisionQuest", FileName: "VisionQuest.107.Immolation.WEB-DL.2160p.HDR.EAC3.Atmos.5.1.mkv", File: beq.File{Season: 1, Episode: 7}}, "VisionQuest · 107 · Immolation"},
+		{Subject{Kind: KindEpisode, Title: "Agatha All Along", Parent: "Agatha All Along", FileName: "Agatha.All.Along.101.Seekest.Thou.The.Road.mkv", File: beq.File{Season: 1, Episode: 1}}, "Agatha All Along · 101 · Seekest Thou The Road"},
+		{Subject{Kind: KindEpisode, Title: "Show", Parent: "Show", FileName: "Show - S02E03 - The Name - 1080p.mkv", File: beq.File{Season: 2, Episode: 3}}, "Show · 203 · The Name"},
+		{Subject{Kind: KindEpisode, Title: "Show", Parent: "Show", FileName: "Show.S02E03.mkv", File: beq.File{Season: 2, Episode: 3}}, "Show · 203"},
 		{Subject{Kind: KindMovie, Title: "Heat"}, "Heat"},
 	}
 	for _, c := range cases {
@@ -148,7 +152,7 @@ func TestRefreshSaved(t *testing.T) {
 	}
 	it, err := st.QueueItemFor("rs-1", "r1", "plex:7302")
 	if err != nil || it == nil || it.Title != "Band of Brothers · Specials · Episode 3" || it.Label != "mobe1969 · DTS-HD MA 5.1" ||
-		it.Text != `Your file doesn't name an edition; the only BEQ for its track is for the "Final Cut" edition. Is your file that edition?` {
+		it.Text != `Your file doesn't name an edition; the only BEQ for its track is for the "Final Cut". Is your file that edition?` {
 		t.Fatalf("queue item: %v %+v", err, it)
 	}
 	if st.Meta("label_format") != labelFormat {
@@ -167,10 +171,15 @@ func TestRefreshSaved(t *testing.T) {
 
 func TestNewWording(t *testing.T) {
 	cases := map[string]string{
-		`Your file has no cut named; the only BEQ for its track is labelled "Directors Cut". Is your file that cut?`: `Your file doesn't name an edition; the only BEQ for its track is for the "Directors Cut" edition. Is your file that edition?`,
+		`Your file has no cut named; the only BEQ for its track is labelled "Directors Cut". Is your file that cut?`: `Your file doesn't name an edition; the only BEQ for its track is for the "Directors Cut". Is your file that edition?`,
 		`Blank BEQ (no cut named) and your file is Extended: use it for this cut?`:                                   `This BEQ doesn't name an edition, and your file is the Extended edition: use it for this edition?`,
 		`BEQs exist for your track, but none fit: a different cut (Redux)`:                                           `BEQs exist for your track, but none fit: a different edition (Redux)`,
 		`Only BEQ for your track`: `Only BEQ for your track`,
+		`BEQs exist for your track, but none fit: made for the "Final Cut" edition, which you have as a separate file (Final Cut)`:    `BEQs exist for your track, but none fit: made for the "Final Cut", which you have as a separate file`,
+		`BEQs exist for your track, but none fit: made for the "Unrated Cut" edition, which you have as a separate file (Unrated)`:    `BEQs exist for your track, but none fit: made for the "Unrated Cut", which you have as a separate file ("Unrated")`,
+		`This BEQ doesn't name an edition, and your file is the Extended Edition edition: use it for this edition?`:                   `This BEQ doesn't name an edition, and your file is the Extended Edition: use it for this edition?`,
+		`Your file doesn't name an edition; the only BEQ for its track is for the "Extended Cut" edition. Is your file that edition?`: `Your file doesn't name an edition; the only BEQ for its track is for the "Extended Cut". Is your file that edition?`,
+		`Your file doesn't name an edition; the only BEQ for its track is for the "Unrated" edition. Is your file that edition?`:      `Your file doesn't name an edition; the only BEQ for its track is for the "Unrated" edition. Is your file that edition?`,
 	}
 	for in, want := range cases {
 		if got := newWording(in); got != want {
