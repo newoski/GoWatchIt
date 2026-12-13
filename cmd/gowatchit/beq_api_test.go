@@ -215,3 +215,52 @@ func TestApproveSpecial(t *testing.T) {
 	_, blockedHere := d.TitleBlocks["bob"]
 	require.False(t, blockedHere, "a special block is for that file only")
 }
+
+func TestBulkAndUHDMix(t *testing.T) {
+	r, st := beqRouter(t)
+	for _, id := range []string{"ai1", "ai2"} {
+		_, _ = st.Enqueue(beqstore.QueueItem{EntryID: id, Digest: "d", TitleKey: "x:" + id, Kind: string(beq.HoldAI)})
+	}
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "w", Digest: "d", TitleKey: "x:w", Kind: string(beq.HoldWarning), Text: "Author warning: x"})
+	_, _ = st.Enqueue(beqstore.QueueItem{EntryID: "u", Digest: "du", TitleKey: "x:u", Kind: string(beq.HoldUHDMix),
+		Ties: []beq.Entry{{ID: "u", Digest: "du"}, {ID: "v", Digest: "dv"}}})
+
+	// ties can't be bulk-approved; unknown kinds and actions are refused
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/queue/bulk", `{"kind":"uhd_mix","action":"approve"}`).Code)
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/queue/bulk", `{"kind":"nope","action":"approve"}`).Code)
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/queue/bulk", `{"kind":"ai","action":"delete"}`).Code)
+
+	w := call(t, r, http.MethodPost, "/api/beq/queue/bulk", `{"kind":"ai","action":"approve"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var res map[string]int
+	_ = json.Unmarshal(w.Body.Bytes(), &res)
+	require.Equal(t, 2, res["done"])
+	d, _ := st.Decisions("", nil)
+	require.True(t, d.ByEntry["ai1"].Approved)
+	require.True(t, d.ByEntry["ai2"].Approved)
+	_, warned := d.ByEntry["w"]
+	require.False(t, warned, "only the chosen kind")
+
+	// a UHD mix item is approved by picking one of the pair
+	w = call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"u","digest":"du","titleKey":"x:u","pickId":"v"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	d, _ = st.Decisions("", nil)
+	require.True(t, d.ByEntry["v"].Approved)
+	require.Equal(t, http.StatusBadRequest, call(t, r, http.MethodPost, "/api/beq/queue/approve", `{"entryId":"u","digest":"du","titleKey":"x:u","pickId":"zz"}`).Code)
+}
+
+func TestOverrideNotes(t *testing.T) {
+	r, st := beqRouter(t)
+	require.Equal(t, http.StatusNotFound, call(t, r, http.MethodPost, "/api/beq/override/note", `{"titleKey":"plex:1","note":"x"}`).Code)
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"plex:1","mode":"pin","entryId":"e","digest":"d","title":"Ronin","label":"mobe1969 · DTS-HD MA 5.1"}`).Code)
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override/note", `{"titleKey":"plex:1","note":"  UHD disc  "}`).Code)
+	// changing the override keeps the note
+	require.Equal(t, http.StatusOK, call(t, r, http.MethodPost, "/api/beq/override", `{"titleKey":"plex:1","mode":"never","title":"Ronin"}`).Code)
+	w := call(t, r, http.MethodGet, "/api/beq/overrides", "")
+	var rows []beqstore.OverrideRow
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &rows))
+	require.Len(t, rows, 1)
+	require.Equal(t, "never", rows[0].Mode)
+	require.Equal(t, "UHD disc", rows[0].Note)
+	_ = st
+}

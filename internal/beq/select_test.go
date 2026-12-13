@@ -542,7 +542,7 @@ func TestResolutionLabelAndCurveSafeguard(t *testing.T) {
 	// Fight Club: 16 dB apart, so the pair waits for a pick
 	fc := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}
 	r = Select(fc, pick("Fight Club"), s, nil)
-	if r.Status != StatusHeld || r.Held.Hold.Kind != HoldTie || len(r.Ties) != 2 || !strings.Contains(r.Why, "differ by 16 dB") {
+	if r.Status != StatusHeld || r.Held.Hold.Kind != HoldUHDMix || len(r.Ties) != 2 || !strings.Contains(r.Why, "differ by 16 dB") {
 		t.Fatalf("Fight Club: %s %s %d", r.Status, r.Why, len(r.Ties))
 	}
 	// picking remixmark's loads it; picking aron's loads his
@@ -667,5 +667,125 @@ func TestEditionWording(t *testing.T) {
 	}
 	if got := ownedReason("Unrated Cut", "Unrated"); got != `made for the "Unrated Cut", which you have as a separate file ("Unrated")` {
 		t.Error(got)
+	}
+}
+
+// real catalogue entries: the UHD trust line, a UHD mark read from the note, and identical filters
+func TestUHDTrustLineAndSameFilters(t *testing.T) {
+	b, err := os.ReadFile("testdata/trust_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []Entry
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	pick := func(title string) []Entry {
+		out := []Entry{}
+		for _, e := range all {
+			if e.Title == title {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	trusted := []string{"aron7awol", "t1g8rsfan", "mobe1969", "mikejl", "kaelaria"}
+	s := defaultSettings()
+	s.HoldAI = false
+	s.UHDTrusted = trusted
+
+	// Fight Club 4K: t1g8rsfan's BEQ says "Ultra HD Blu-ray" only in its note; it beats aron7awol's unmarked one
+	fc := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}
+	r := Select(fc, pick("Fight Club"), s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "t1g8rsfan" || r.Why != "UHD BEQ from a trusted author" {
+		t.Fatalf("Fight Club 4K, trusted: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	// on a 1080p file the UHD mark counts against it: aron7awol's unmarked BEQ
+	r = Select(File{Codec: "DTS-HD MA 5.1", Resolution: "1080p", Languages: english()}, pick("Fight Club"), s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "aron7awol" {
+		t.Fatalf("Fight Club 1080p: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	// no one trusted: author order (aron7awol); the safeguard compares him with the highest UHD-marked BEQ,
+	// t1g8rsfan's, whose curve is close (so no hold)
+	s.UHDTrusted = nil
+	r = Select(fc, pick("Fight Club"), s, nil)
+	var aron, tig Entry
+	for _, e := range pick("Fight Club") {
+		switch e.Author {
+		case "aron7awol":
+			aron = e
+		case "t1g8rsfan":
+			tig = e
+		}
+	}
+	gap, ok := curveGap(aron, tig)
+	if !ok || r.Status != StatusLoads || r.Chosen.Author != "aron7awol" || gap > curveGapLimit {
+		t.Fatalf("Fight Club 4K, no trust: %s %v %q gap %.1f", r.Status, r.Chosen, r.Why, gap)
+	}
+	// trusted only down to aron7awol: remixmark's UHD BEQ never wins on its own
+	s.UHDTrusted = []string{"aron7awol"}
+	r = Select(fc, pick("Fight Club"), s, nil)
+	if r.Status == StatusLoads && r.Chosen.Author == "remixmark" {
+		t.Fatalf("remixmark won: %q", r.Why)
+	}
+
+	// Twister 4K Atmos: kaelaria's UHD BEQ (above the line) beats the unmarked ones; her "Blu-Ray" one drops
+	s.UHDTrusted = trusted
+	tw := File{Codec: "Atmos", Resolution: "uhd", Languages: english()}
+	r = Select(tw, pick("Twister"), s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "kaelaria" || r.Chosen.Edition != "UHD" {
+		t.Fatalf("Twister 4K: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+
+	// Close Encounters Director's Cut: mobe1969's "Director's Cut" and "DC+SE+TC" have the same filters: no tie
+	ce := File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Edition: "Director's Cut", Languages: english()}
+	r = Select(ce, pick("Close Encounters of the Third Kind"), s, nil)
+	if r.Status != StatusLoads {
+		t.Fatalf("Close Encounters DC: %s %q", r.Status, r.Why)
+	}
+	same := 0
+	for _, c := range r.Candidates {
+		if c.Reason == "same filters as the chosen BEQ" {
+			same++
+		}
+	}
+	if same != 1 {
+		t.Fatalf("Close Encounters: %d marked as the same filters", same)
+	}
+}
+
+func TestNoMatchWording(t *testing.T) {
+	ep := []Entry{{ID: "e1", Title: "Show", Author: "aron7awol", AudioTypes: []string{"Atmos"}, Season: "1", Episodes: "2", Digest: "d"}}
+	r := Select(File{Codec: "Atmos", Season: 1, Episode: 3, Languages: english()}, ep, defaultSettings(), nil)
+	if r.Status != StatusNoMatch || r.Why != "No BEQ for this episode" {
+		t.Fatalf("episode: %s %q", r.Status, r.Why)
+	}
+	ed := []Entry{
+		{ID: "r1", Title: "Apocalypse Now", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, Edition: "Redux", Digest: "d"},
+		{ID: "r2", Title: "Apocalypse Now", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Edition: "Redux", Digest: "d"},
+	}
+	r = Select(File{Codec: "DTS-HD MA 5.1", Edition: "Final Cut", Languages: english()}, ed, defaultSettings(), nil)
+	if r.Status != StatusNoMatch || r.Why != "No BEQ for this edition (only for: Redux)" {
+		t.Fatalf("edition: %s %q", r.Status, r.Why)
+	}
+}
+
+// a "Blu-ray" note on a 4K file counts against the BEQ, like a "Blu-ray" edition label
+func TestNoteResolution(t *testing.T) {
+	for note, want := range map[string]string{
+		"Ultra HD Blu-ray™": "uhd", "UHD Release": "uhd", "4K remaster": "uhd", "Blu-ray": "1080p", "BD": "1080p",
+		"Dialnorm Compensation: 4dB": "", "AI Created": "", "": "",
+	} {
+		if got := noteResolution(note); got != want {
+			t.Errorf("%q: %q, want %q", note, got, want)
+		}
+	}
+	es := []Entry{
+		{ID: "a", Title: "X", Author: "aron7awol", AudioTypes: []string{"Atmos"}, Note: "Blu-ray", Digest: "d"},
+		{ID: "m", Title: "X", Author: "mobe1969", AudioTypes: []string{"Atmos"}, Digest: "d"},
+	}
+	r := Select(File{Codec: "Atmos", Resolution: "uhd", Languages: english()}, es, defaultSettings(), nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "mobe1969" {
+		t.Fatalf("Blu-ray note on a 4K file: %s %v", r.Status, r.Chosen)
 	}
 }

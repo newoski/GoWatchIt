@@ -46,7 +46,11 @@ type EZBEQConfig struct {
 	ApproveResolutionNotes bool `json:"approveresolutionnotes" db:"approve_resolution_notes" default:"0"`
 	ApproveCodecNotes      bool `json:"approvecodecnotes" db:"approve_codec_notes" default:"0"`
 	// a plain file whose only BEQs name a cut: offer that BEQ in the review queue (replaces loose edition matching)
+	// (no longer used: such a file now gets no match; a Manual Override covers a file that really is that edition)
 	OfferCutForPlain bool `json:"offercutforplain" db:"offer_cut_for_plain" default:"1"`
+	// UHD trust line: for a 4K file, a BEQ marked UHD from this author or anyone above them in the author order
+	// beats BEQs not marked UHD ("none": no one)
+	UHDTrustThrough string `json:"uhdtrustthrough" db:"uhd_trust_through" default:"'kaelaria'"`
 	// codec detection: Plex's technical fields (off = GoWatchIt's original display-name logic)
 	ExactCodecDetection bool `json:"exactcodecdetection" db:"exact_codec_detection" default:"1"`
 	// ask Kodi which audio track is playing (PlexKodiConnect), and follow track switches while playing

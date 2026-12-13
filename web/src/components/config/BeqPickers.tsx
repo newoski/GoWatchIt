@@ -197,6 +197,30 @@ export function AuthorOrderEditor({ value, onChange }: { value: string; onChange
     );
 }
 
+// UHD trust line: pick the last trusted author in the current author order; the list shows who is above and below
+export function UHDTrustLinePicker({ value, order, onChange }: { value: string; order: string; onChange: (v: string) => void }) {
+    const list = order.split(',').map(x => x.trim()).filter(Boolean);
+    const cut = list.findIndex(a => a.toLowerCase() === value.trim().toLowerCase());
+    return (
+        <div className="space-y-2 text-sm min-w-[260px]">
+            <select className={small} value={cut >= 0 ? list[cut] : 'none'} onChange={e => onChange(e.target.value)}>
+                <option value="none">No one (author order only)</option>
+                {list.map((a, i) => <option key={a} value={a}>{i === 0 ? a : `${list[0]} … ${a}`}</option>)}
+            </select>
+            <div className="rounded-md border border-border p-2 space-y-0.5">
+                {list.map((a, i) => (
+                    <div key={a}>
+                        <span className={i <= cut ? '' : 'text-muted-foreground'}>{i + 1}. {a}</span>
+                        {i === cut && i < list.length - 1 && <div className="my-1 border-t-2 border-dashed border-primary text-[10px] uppercase tracking-wide text-primary pt-0.5">UHD preference ends here</div>}
+                    </div>
+                ))}
+                {list.length === 0 && <div className="text-muted-foreground">Set Preferred Authors first.</div>}
+                {value.trim() && value !== 'none' && cut < 0 && list.length > 0 && <div className="text-xs text-destructive">"{value}" isn't in Preferred Authors: no one gets the UHD preference.</div>}
+            </div>
+        </div>
+    );
+}
+
 export function AuthorSetPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const { data, error } = useCatalogue();
     if (error) return <Fallback error={error} value={value} onChange={onChange} placeholder="author1, author2" />;

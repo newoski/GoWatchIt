@@ -5,16 +5,16 @@ import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { useToast } from '../components/providers/toast';
-import { beqApi, entryLabel, type BeqEntry, type BeqMatch, type ScanStatus } from '../types/beq';
+import { beqApi, entryLabel, statusText, type BeqEntry, type BeqMatch, type ScanStatus } from '../types/beq';
 
-const FILTERS = ['All', 'Loads', 'Held', 'No match', 'Overridden'] as const;
+const FILTERS = ['All', 'Loads', 'Held', 'No match', 'Manual Override'] as const;
 type Filter = (typeof FILTERS)[number];
 
 function statusVariant(s: string): 'default' | 'secondary' | 'destructive' | 'outline' {
     switch (s) {
         case 'Loads': return 'default';
         case 'Held': return 'destructive';
-        case 'Overridden': return 'secondary';
+        case 'Overridden': case 'Never': case 'Manual Override': return 'secondary';
         default: return 'outline';
     }
 }
@@ -86,7 +86,7 @@ export default function BeqMatches() {
                     title: m.subject.title, label: entry ? entryLabel(entry) : '', entryTitle: entry?.title || '',
                 }),
             });
-            addToast({ title: 'Saved', description: `${m.subject.title}: ${mode === 'pin' ? `always use ${entry ? entryLabel(entry) : 'this BEQ'}` : mode === 'never' ? 'never load a BEQ' : 'GoWatchIt picks'}` });
+            addToast({ title: 'Saved', description: `${m.subject.title}: ${mode === 'pin' ? `Manual Override: ${entry ? entryLabel(entry) : 'this BEQ'}` : mode === 'never' ? 'BEQ disabled' : 'GoWatchIt selected'}` });
             setTimeout(load, 1500);
         } catch (e) {
             addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
@@ -96,7 +96,7 @@ export default function BeqMatches() {
     const shown = useMemo(() => {
         const q = search.trim().toLowerCase();
         return matches.filter(m => {
-            const st = m.status === 'Never' ? 'Overridden' : m.status;
+            const st = m.status === 'Never' || m.status === 'Overridden' ? 'Manual Override' : m.status;
             if (filter !== 'All' && st !== filter) return false;
             if (!q) return true;
             return m.subject.title.toLowerCase().includes(q) || (m.chosenText || '').toLowerCase().includes(q)
@@ -141,7 +141,7 @@ export default function BeqMatches() {
     const searching = search.trim() !== '';
     const summary = (list: BeqMatch[]) => {
         const c: Record<string, number> = {};
-        list.forEach(m => { const st = m.status === 'Never' ? 'Overridden' : m.status; c[st] = (c[st] || 0) + 1; });
+        list.forEach(m => { const st = m.status === 'Never' || m.status === 'Overridden' ? 'Manual Override' : m.status; c[st] = (c[st] || 0) + 1; });
         return Object.entries(c);
     };
     const episodeLabel = (m: BeqMatch) => {
@@ -157,7 +157,7 @@ export default function BeqMatches() {
 
     const counts = useMemo(() => {
         const c: Record<string, number> = {};
-        matches.forEach(m => { const st = m.status === 'Never' ? 'Overridden' : m.status; c[st] = (c[st] || 0) + 1; });
+        matches.forEach(m => { const st = m.status === 'Never' || m.status === 'Overridden' ? 'Manual Override' : m.status; c[st] = (c[st] || 0) + 1; });
         return c;
     }, [matches]);
 
@@ -176,7 +176,7 @@ export default function BeqMatches() {
                                                 {[m.subject.file.Resolution === 'uhd' ? '4K' : m.subject.file.Resolution, m.subject.file.Edition, m.subject.file.Codec || m.codec, (m.subject.file.Languages || []).join('/')].filter(Boolean).join(' · ')}
                                             </div>
                                         </td>
-                                        <td className="p-2"><Badge variant={statusVariant(m.status)}>{m.status}</Badge></td>
+                                        <td className="p-2"><Badge variant={statusVariant(m.status)}>{statusText(m.status)}</Badge></td>
                                         <td className="p-2">
                                             {m.chosenText || (m.status === 'Held' && m.held ? `(held) ${entryLabel(m.held.Entry)}` : '—')}
                                             <div className="md:hidden mt-1 text-xs text-muted-foreground">{m.why}</div>
@@ -189,12 +189,12 @@ export default function BeqMatches() {
                                                     if (e.target.value === 'pin') setOpen(m.subject.titleKey);
                                                     else setOverride(m, e.target.value);
                                                 }}>
-                                                <option value="">GoWatchIt picks</option>
-                                                <option value="pin">Always use this BEQ…</option>
-                                                <option value="never">Never load a BEQ</option>
+                                                <option value="">GoWatchIt Selected</option>
+                                                <option value="pin">Manual Override…</option>
+                                                <option value="never">Disable BEQ</option>
                                             </select>
                                             {overrideMode(m) === 'pin' && (
-                                                <div className="text-xs">Always using: {(() => {
+                                                <div className="text-xs">Manual Override: {(() => {
                                                     const e = (m.candidates || []).find(c => c.Entry.id === m.override?.EntryID)?.Entry || m.chosen;
                                                     return e ? entryLabel(e) : 'a BEQ no longer in the catalogue (the rules decide until you pick another)';
                                                 })()}</div>
@@ -210,11 +210,11 @@ export default function BeqMatches() {
                                                     File: {m.subject.fileName} · {m.subject.track} (from {m.subject.trackSource}, codec by {m.subject.codecSource})
                                                 </div>
                                                 {episode && m.subject.kindSource && <div>{m.subject.kindSource}</div>}
-                                                <div className="font-semibold">Every BEQ for this title (pick one to always use it):</div>
+                                                <div className="font-semibold">Every BEQ for this title ("Use this" sets a Manual Override):</div>
                                                 <ul className="space-y-1">
                                                     {(m.candidates || []).map(c => (
                                                         <li key={c.Entry.id} className="flex flex-wrap items-center gap-2">
-                                                            <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Always use</Button>
+                                                            <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', c.Entry.id)}>Use this</Button>
                                                             <span className={c.OK ? '' : 'text-muted-foreground'}>{entryLabel(c.Entry)}</span>
                                                             <span className="text-muted-foreground">
                                                                 {c.Reason}{c.Hold ? ` · held: ${c.Hold.Text}` : ''} · id {c.Entry.id}
@@ -237,7 +237,7 @@ export default function BeqMatches() {
                                                     <ul className="space-y-1">
                                                         {found.map(e => (
                                                             <li key={e.id} className="flex flex-wrap items-center gap-2">
-                                                                <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', e.id, e)}>Always use</Button>
+                                                                <Button size="sm" variant="outline" onClick={() => setOverride(m, 'pin', e.id, e)}>Use this</Button>
                                                                 <span>{e.title} {e.year ? `(${e.year})` : ''}</span>
                                                                 <span className="text-muted-foreground">{entryLabel(e)} · id {e.id}</span>
                                                             </li>
@@ -254,7 +254,7 @@ export default function BeqMatches() {
 
     return (
         <Container className="max-w-6xl">
-            <PageHeader title="Current matches" description="What each movie and episode would load, and why. A BEQ choice you make applies from the next play." />
+            <PageHeader title="Current matches" description="What each movie and episode would load, and why. Use BEQ Selection to set a Manual Override or disable BEQ for a title; it applies from the next play. Every override is also listed on the Manual Overrides page." />
             <Card className="mb-4">
                 <CardContent className="p-4 flex flex-wrap items-center gap-3">
                     <Button onClick={startScan} disabled={scan?.running}>
@@ -285,7 +285,7 @@ export default function BeqMatches() {
                                 <th className="p-2">Status</th>
                                 <th className="p-2">Will load</th>
                                 <th className="p-2 hidden md:table-cell">Reason</th>
-                                <th className="p-2">BEQ choice</th>
+                                <th className="p-2">BEQ Selection</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -302,7 +302,7 @@ export default function BeqMatches() {
                                         </td>
                                         <td className="p-2" colSpan={3}>
                                             <div className="flex flex-wrap gap-1">
-                                                {summary(r.all).map(([st, n]) => <Badge key={st} variant={statusVariant(st as BeqMatch['status'])}>{st} {n}</Badge>)}
+                                                {summary(r.all).map(([st, n]) => <Badge key={st} variant={statusVariant(st)}>{st} {n}</Badge>)}
                                             </div>
                                         </td>
                                     </tr>
@@ -320,7 +320,7 @@ export default function BeqMatches() {
                                                     </td>
                                                     <td className="p-2" colSpan={3}>
                                                         <div className="flex flex-wrap gap-1">
-                                                            {summary(eps).map(([st, c]) => <Badge key={st} variant={statusVariant(st as BeqMatch['status'])}>{st} {c}</Badge>)}
+                                                            {summary(eps).map(([st, c]) => <Badge key={st} variant={statusVariant(st)}>{st} {c}</Badge>)}
                                                         </div>
                                                     </td>
                                                 </tr>

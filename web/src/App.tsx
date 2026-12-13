@@ -8,7 +8,8 @@ import ConfigurationPage from "./pages/ConfigurationPage"
 import Logs from "./pages/Logs"
 import BeqMatches from "./pages/BeqMatches"
 import BeqReview from "./pages/BeqReview"
-import BeqFixes from "./pages/BeqFixes"
+import BeqOverrides from "./pages/BeqOverrides"
+import Logic from "./pages/Logic"
 import { ToastContextProvider } from "./components/providers/toast";
 
 function App() {
@@ -23,7 +24,9 @@ function App() {
               <Route path="/configuration" element={<ConfigurationPage />} />
               <Route path="/matches" element={<BeqMatches />} />
               <Route path="/review" element={<BeqReview />} />
-              <Route path="/fixes" element={<BeqFixes />} />
+              <Route path="/overrides" element={<BeqOverrides />} />
+              <Route path="/fixes" element={<Navigate to="/overrides" replace />} />
+              <Route path="/logic" element={<Logic />} />
               <Route path="/logs" element={<Logs />} />
             </Routes>
           </AppLayout>

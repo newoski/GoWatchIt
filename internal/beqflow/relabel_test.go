@@ -87,11 +87,10 @@ func TestEvaluateOwnedEdition(t *testing.T) {
 	forgetOwned()
 	c := ez.client(t)
 	cfg := config.GetEZBeqConfig()
-	cfg.OfferCutForPlain = true
 	plain := Subject{TitleKey: "plex:7101", RatingKey: "7101", Title: "Lethal Weapon", Year: 1987, Kind: KindMovie, TMDB: "9410",
 		File: beq.File{Codec: "Atmos", Resolution: "uhd", Languages: []string{"English"}}}
 	v, err := Evaluate(c, st, cfg, plain)
-	if err != nil || v.Status != beq.StatusNoMatch || !strings.Contains(v.Why, "separate file") {
+	if err != nil || v.Status != beq.StatusNoMatch || v.Why != "No BEQ for this edition (only for: Directors Cut)" {
 		t.Fatalf("plain file with the DC owned: %v %s %q", err, v.Status, v.Why)
 	}
 }
@@ -187,7 +186,7 @@ func TestNewWording(t *testing.T) {
 		`Your file has no cut named; the only BEQ for its track is labelled "Directors Cut". Is your file that cut?`: `Your file doesn't name an edition; the only BEQ for its track is for the "Directors Cut". Is your file that edition?`,
 		`Blank BEQ (no cut named) and your file is Extended: use it for this cut?`:                                   `This BEQ doesn't name an edition, and your file is the Extended edition: use it for this edition?`,
 		`BEQs exist for your track, but none fit: a different cut (Redux)`:                                           `BEQs exist for your track, but none fit: a different edition (Redux)`,
-		`Only BEQ for your track`:               `Only BEQ for your track`,
+		`Only BEQ for your track`:               `Only BEQ for this track`,
 		`No BEQ for your track (DTS-HD MA 2.0)`: `No BEQ for this track (DTS-HD MA 2.0)`,
 		`Won on author order`:                   `Author preference`,
 		`Won on episode`:                        `Won on episode`,

@@ -164,6 +164,12 @@ var oldWording = []struct {
 	{regexp.MustCompile(`a different cut \(([^)]*)\)`), `a different edition ($1)`},
 	{regexp.MustCompile(`^No BEQ for your track \(`), `No BEQ for this track (`},
 	{regexp.MustCompile(`^Won on author order$`), `Author preference`},
+	{regexp.MustCompile(`^Only BEQ for your track$`), `Only BEQ for this track`},
+	{regexp.MustCompile(`^(?:P|p)inned by you$`), `Manual Override`},
+	{regexp.MustCompile(`^You set this title to never load a BEQ$`), `BEQ disabled for this title`},
+	{regexp.MustCompile(`^The author updated the BEQ you pinned: approve it again$`), `The author updated your Manual Override BEQ: approve it again`},
+	{regexp.MustCompile(`^no TMDB id for this title in Plex$`), `Plex has no TMDB ID for this file`},
+	{regexp.MustCompile(`\(labelled ([^)]*)\) differ by`), `(marked UHD) differ by`},
 	{regexp.MustCompile(`(?i)("[^"]*\b(?:edition|cut|version|release)s?") edition\b`), `$1`},
 	{regexp.MustCompile(`(?i)\bthe ([^.:?"]*\b(?:edition|cut|version|release)s?) edition\b`), `the $1`},
 }
@@ -188,10 +194,11 @@ func newWording(s string) string {
 
 // labelFormat is the version of the saved wording; bump it when labels or queue titles change, and the next start
 // rewrites the saved records once
-const labelFormat = "5" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
+const labelFormat = "6" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
 // 3: no "Extended Edition edition"; queue episode names from the file name when Plex has only the show name
 // 4: also when Plex's name is a placeholder ("Episode 3"), e.g. season 0 specials
 // 5: "No BEQ for this track (…)", "Author preference"
+// 6: "Manual Override", "BEQ disabled for this title", "Only BEQ for this track", "Plex has no TMDB ID for this file"
 
 // RefreshSaved rewrites the wording saved before the current label format: each match record's chosen label
 // (and its BEQ list, which then carries GoWatchIt's labels), the review queue's titles and labels, and the labels

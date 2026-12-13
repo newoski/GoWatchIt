@@ -201,7 +201,7 @@ func checkOne(ctx context.Context, pc *plex.PlexClient, bc *ezbeq.BeqClient, st 
 		scan.NewHolds++
 		scanMu.Unlock()
 	}
-	if err != nil && strings.Contains(err.Error(), "no TMDB id") {
+	if errors.Is(err, ErrNoTMDB) {
 		return v, nil // shown on the page as "No match" with the reason
 	}
 	return v, err

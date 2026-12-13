@@ -1,6 +1,7 @@
 package beq
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -22,7 +23,7 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 		d = &Decisions{}
 	}
 	if d.Override != nil && d.Override.Mode == OverrideNever {
-		return Result{Status: StatusNever, Why: "You set this title to never load a BEQ", Candidates: listOnly(entries)}
+		return Result{Status: StatusNever, Why: "BEQ disabled for this title", Candidates: listOnly(entries)}
 	}
 	entries = applyFixes(entries, d.Fixes)
 
@@ -32,12 +33,12 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 			if e.ID != d.Override.EntryID {
 				continue
 			}
-			c := Candidate{Entry: e, OK: true, Reason: "pinned by you"}
+			c := Candidate{Entry: e, OK: true, Reason: "Manual Override"}
 			if d.Override.Digest != "" && e.Digest != d.Override.Digest {
-				c.Hold = &Hold{Kind: HoldPinUpdated, Text: "The author updated the BEQ you pinned: approve it again"}
+				c.Hold = &Hold{Kind: HoldPinUpdated, Text: "The author updated your Manual Override BEQ: approve it again"}
 				return Result{Status: StatusHeld, Held: &c, Why: c.Hold.Text, Candidates: listOnly(entries)}
 			}
-			return Result{Status: StatusOverridden, Chosen: &c.Entry, Codec: pinnedCodec(file, e), Why: "Pinned by you", Candidates: listOnly(entries)}
+			return Result{Status: StatusOverridden, Chosen: &c.Entry, Codec: pinnedCodec(file, e), Why: "Manual Override", Candidates: listOnly(entries)}
 		}
 		// the pinned entry is gone from the catalogue: fall back to the rules
 	}
@@ -136,6 +137,7 @@ const (
 	rkEditionShared
 	rkEditionExtra
 	rkRes
+	rkTrustUHD
 	rkAuthor
 	rkSpecific
 	rkSoft
@@ -146,7 +148,7 @@ const (
 )
 
 var rungNames = [rkLen]string{
-	"episode", "edition", "edition", "edition", "resolution label", "author order",
+	"episode", "edition", "edition", "edition", "resolution label", "UHD preference", "author order",
 	"most specific codec list", "tie-break words", "version note",
 }
 
@@ -201,6 +203,16 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 			ties = append(ties, c.Entry)
 		}
 	}
+	if len(ties) > 0 && sameFilters(best.Entry, ties) {
+		// the tied BEQs are the same filters under different labels (e.g. one author's "Director's Cut" and
+		// "DC+SE+TC"): not a real choice, so the first one loads
+		for _, c := range ok[1:] {
+			if equal(c.Rank, best.Rank) {
+				c.Reason = "same filters as the chosen BEQ"
+			}
+		}
+		ties = nil
+	}
 	if len(ties) > 0 {
 		pick, decided := tieDecision(best, ok, d)
 		if !decided {
@@ -220,7 +232,7 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 	if best.Hold != nil {
 		return Result{Status: StatusHeld, Held: best, Why: best.Hold.Text, Candidates: cands}
 	}
-	if r, held := curveSafeguard(best, ok, d, cands); held {
+	if r, held := curveSafeguard(best, ok, d, cands, file); held {
 		return r
 	}
 	best.Reason = "chosen"
@@ -231,7 +243,7 @@ func selectFor(file File, codec string, entries []Entry, s Settings, d *Decision
 // curveSafeguard: a blank BEQ won on author order over one labelled for the file's resolution (UHD on a 4K file)
 // that got just as far; if their curves differ by more than curveGapLimit, the UHD disc may have a different mix,
 // so the pair is held as a pick-one in the review queue (once picked, the pick loads)
-func curveSafeguard(best *Candidate, ok []*Candidate, d *Decisions, cands []Candidate) (Result, bool) {
+func curveSafeguard(best *Candidate, ok []*Candidate, d *Decisions, cands []Candidate, file File) (Result, bool) {
 	if best.Rank[rkResMatch] == 1 {
 		return Result{}, false
 	}
@@ -258,19 +270,65 @@ func curveSafeguard(best *Candidate, ok []*Candidate, d *Decisions, cands []Cand
 			return Result{}, false
 		}
 	}
-	best.Hold = &Hold{Kind: HoldTie, Text: fmt.Sprintf("%s (author order) and %s (labelled %s) differ by %.0f dB below 100 Hz; the %s disc may have a different mix: pick one",
-		best.Entry.Author, rival.Entry.Author, strings.TrimSpace(rival.Entry.Edition), gap, resWord(rival.Entry))}
+	w := resWord(file)
+	best.Hold = &Hold{Kind: HoldUHDMix, Text: fmt.Sprintf("%s (author order) and %s (marked %s) differ by %.0f dB below 100 Hz; the %s disc may have a different mix: pick one",
+		best.Entry.Author, rival.Entry.Author, w, gap, w)}
 	best.Reason, rival.Reason = "pick one: curves differ", "pick one: curves differ"
 	return Result{Status: StatusHeld, Held: best, Ties: []Entry{best.Entry, rival.Entry}, Why: best.Hold.Text, Candidates: cands}, true
 }
 
-func resWord(e Entry) string {
-	l := ParseLabel(e.Edition)
-	if l.Soft["1080p"] {
+func resWord(f File) string {
+	if f.Resolution == "1080p" {
 		return "Blu-ray"
 	}
 	return "UHD"
 }
+
+// sameFilters: every one of the others has exactly the same filters as e (unknown filters never count as the same)
+func sameFilters(e Entry, others []Entry) bool {
+	a, ok := filterKey(e)
+	if !ok {
+		return false
+	}
+	for _, o := range others {
+		if b, ok := filterKey(o); !ok || b != a {
+			return false
+		}
+	}
+	return true
+}
+
+// filterKey: the entry's filters as comparable text (type, frequency, gain, Q of each, in order)
+func filterKey(e Entry) (string, bool) {
+	if len(e.Filters) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	for _, raw := range e.Filters {
+		var f filterJSON
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return "", false
+		}
+		fmt.Fprintf(&b, "%s/%g/%g/%g;", strings.ToLower(f.Type), f.Freq, f.Gain, f.Q)
+	}
+	return b.String(), true
+}
+
+// noteResolution: "UHD" or "Blu-ray" written in a BEQ's note ("Ultra HD Blu-ray™" is UHD), as "uhd" / "1080p"
+func noteResolution(note string) string {
+	switch {
+	case noteUHD.MatchString(note):
+		return "uhd"
+	case noteBD.MatchString(note):
+		return "1080p"
+	}
+	return ""
+}
+
+var (
+	noteUHD = regexp.MustCompile(`(?i)\b(uhd|ultra[ -]?hd|4k|2160p)\b`)
+	noteBD  = regexp.MustCompile(`(?i)\b(blu-?ray|bd|1080p)\b`)
+)
 
 // tieDecision: the user may already have picked one of the tied BEQs (an approval of a tie hold)
 func tieDecision(best *Candidate, ok []*Candidate, d *Decisions) (*Candidate, bool) {
@@ -381,6 +439,8 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 		resLabel = "uhd"
 	case label.Soft["1080p"]:
 		resLabel = "1080p"
+	default:
+		resLabel = noteResolution(e.Note)
 	}
 	if only := resolutionOnly(e.Edition + " | " + e.Note + " | " + warn); only != "" {
 		if file.Resolution != "" && only != file.Resolution {
@@ -464,6 +524,9 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	}
 	if resLabel != "" && resLabel == file.Resolution {
 		rank[rkResMatch] = 1 // not a ranking rung (after every rung); marks a BEQ labelled for this file's resolution
+	}
+	if resLabel == "uhd" && file.Resolution == "uhd" && containsFold(s.UHDTrusted, e.Author) {
+		rank[rkTrustUHD] = 1 // a UHD BEQ from an author above the trust line beats BEQs not marked UHD
 	}
 	rank[rkAuthor] = -authorRank(e.Author, order)
 	rank[rkSpecific] = -len(e.AudioTypes)
@@ -651,21 +714,59 @@ func noMatchWhy(codec string, cands []Candidate) string {
 	if len(cands) == 0 {
 		return "No BEQ for this title"
 	}
+	var fit []Candidate
 	for _, c := range cands {
 		if hasCodec(c.Entry.AudioTypes, codec) {
-			return "BEQs exist for your track, but none fit: " + c.Reason
+			fit = append(fit, c)
 		}
+	}
+	if len(fit) > 0 {
+		episodes, editions := true, []string{}
+		for _, c := range fit {
+			episodes = episodes && episodeReason.MatchString(c.Reason)
+			if m := editionReason.FindStringSubmatch(c.Reason); m != nil {
+				editions = append(editions, m[1])
+			}
+		}
+		switch {
+		case episodes:
+			return "No BEQ for this episode"
+		case len(editions) == len(fit):
+			return "No BEQ for this edition (only for: " + strings.Join(uniq(editions), ", ") + ")"
+		}
+		return "BEQs exist for your track, but none fit: " + fit[0].Reason
 	}
 	return fmt.Sprintf("No BEQ for this track (%s)", orUnknown(codec))
 }
 
+var (
+	episodeReason = regexp.MustCompile(`^made for (other episodes|episodes of season \d+|season \d+)`)
+	editionReason = regexp.MustCompile(`^a different edition \((.*)\)$`)
+)
+
+func uniq(l []string) []string {
+	seen, out := map[string]bool{}, []string{}
+	for _, x := range l {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func winWhy(best *Candidate, ok []*Candidate) string {
 	if len(ok) == 1 {
-		return "Only BEQ for your track"
+		return "Only BEQ for this track"
 	}
-	if r := firstDiff(best.Rank, ok[1].Rank); r == rkAuthor {
+	switch r := firstDiff(best.Rank, ok[1].Rank); r {
+	case rkAuthor:
 		return "Author preference"
-	} else {
+	case rkEpisode:
+		return "Episode-specific BEQ"
+	case rkTrustUHD:
+		return "UHD BEQ from a trusted author"
+	default:
 		return "Won on " + rungNames[r]
 	}
 }

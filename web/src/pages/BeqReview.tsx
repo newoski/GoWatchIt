@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Container } from '../components/layout/Container';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card, CardContent } from '../components/ui/card';
@@ -14,8 +14,12 @@ const KIND_TEXT: Record<string, string> = {
     cut_for_plain: 'Edition: file has none',
     special: 'Season 0 special',
     tie: 'Tie',
-    pin_updated: 'Pinned BEQ updated',
+    uhd_mix: 'UHD mix differs',
+    pin_updated: 'Manual Override BEQ updated',
 };
+
+// kinds where each item needs its own pick, so there's no Approve all / Block all
+const PICK_EACH = new Set(['tie', 'uhd_mix']);
 
 const STATUS_TEXT: Record<string, string> = {
     approved: 'Approved',
@@ -27,6 +31,8 @@ export default function BeqReview() {
     const { addToast } = useToast();
     const [items, setItems] = useState<QueueItem[]>([]);
     const [show, setShow] = useState<'pending' | ''>('pending');
+    const [kind, setKind] = useState('');
+    const [busy, setBusy] = useState(false);
 
     const load = async () => {
         try {
@@ -36,6 +42,16 @@ export default function BeqReview() {
         }
     };
     useEffect(() => { load(); }, [show]);
+
+    const counts = useMemo(() => {
+        const c: Record<string, number> = {};
+        items.forEach(it => { c[it.kind] = (c[it.kind] || 0) + 1; });
+        return c;
+    }, [items]);
+    // the picked type disappears from the list once it's empty (e.g. after Approve all): show everything again
+    useEffect(() => { if (kind && !counts[kind]) setKind(''); }, [counts, kind]);
+    const shown = kind ? items.filter(it => it.kind === kind) : items;
+    const waiting = shown.filter(it => it.status === 'pending').length;
 
     const act = async (path: string, it: QueueItem, pickId = '') => {
         try {
@@ -50,6 +66,21 @@ export default function BeqReview() {
         }
     };
 
+    const bulk = async (action: 'approve' | 'block') => {
+        const what = `${action === 'approve' ? 'Approve' : 'Block'} all ${waiting} waiting "${KIND_TEXT[kind] || kind}" item${waiting === 1 ? '' : 's'}?`;
+        if (!window.confirm(what)) return;
+        setBusy(true);
+        try {
+            const r = await beqApi<{ done: number }>('/queue/bulk', { method: 'POST', body: JSON.stringify({ kind, action }) });
+            addToast({ title: action === 'approve' ? 'Approved' : 'Blocked', description: `${r.done} item${r.done === 1 ? '' : 's'}: ${KIND_TEXT[kind] || kind}` });
+        } catch (e) {
+            addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
+        } finally {
+            setBusy(false);
+            load();
+        }
+    };
+
     const approveRecommended = async () => {
         try {
             const r = await beqApi<{ approved: number }>('/queue/approve-recommended', { method: 'POST' });
@@ -60,19 +91,34 @@ export default function BeqReview() {
         }
     };
 
+    const select = 'h-8 rounded-md border border-input bg-background px-2 text-sm';
+
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Review queue"
-                description="BEQs GoWatchIt won't load without your OK: author warnings, AI-made BEQs, edition mismatches, season 0 specials and ties. Once approved, a BEQ is used until its author updates it; then it comes back here for approval." />
-            <div className="flex flex-wrap gap-2 mb-4">
+                description="BEQs GoWatchIt won't load without your OK: author warnings, AI-made BEQs, edition mismatches, season 0 specials, ties and UHD mixes that differ. Once approved, a BEQ is used until its author updates it; then it comes back here for approval." />
+            <div className="flex flex-wrap items-center gap-2 mb-2">
                 <Button size="sm" variant={show === 'pending' ? 'default' : 'outline'} onClick={() => setShow('pending')}>Waiting</Button>
                 <Button size="sm" variant={show === '' ? 'default' : 'outline'} onClick={() => setShow('')}>All</Button>
+                <select className={select} value={kind} onChange={e => setKind(e.target.value)} aria-label="Type">
+                    <option value="">Every type ({items.length})</option>
+                    {Object.keys(KIND_TEXT).filter(k => counts[k]).map(k => <option key={k} value={k}>{KIND_TEXT[k]} ({counts[k]})</option>)}
+                </select>
+                {kind && !PICK_EACH.has(kind) && waiting > 0 && (
+                    <>
+                        <Button size="sm" disabled={busy} onClick={() => bulk('approve')}>Approve all ({waiting})</Button>
+                        <Button size="sm" variant="destructive" disabled={busy} onClick={() => bulk('block')}>Block all ({waiting})</Button>
+                    </>
+                )}
+                {kind && PICK_EACH.has(kind) && <span className="text-xs text-muted-foreground">Each of these needs its own pick.</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 mb-4">
                 <Button size="sm" variant="secondary" onClick={approveRecommended}>Approve all info-only warnings</Button>
-                <span className="basis-full md:basis-auto md:flex-1 text-xs text-muted-foreground self-center">
+                <span className="basis-full md:basis-auto md:flex-1 text-xs text-muted-foreground">
                     Info-only warnings just mention something (an MV figure, a bit rate, a filter depth). "UHD only" and "only for the Atmos track" warnings have their own switches in Configuration.</span>
             </div>
             <div className="space-y-3">
-                {items.map(it => (
+                {shown.map(it => (
                     <Card key={`${it.entryId}-${it.digest}-${it.titleKey}`}>
                         <CardContent className="p-4 space-y-2">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -86,7 +132,7 @@ export default function BeqReview() {
                             </div>
                             <div className="text-sm">{it.label}</div>
                             <div className="text-sm text-muted-foreground">{it.text}</div>
-                            {it.kind === 'tie' && it.status === 'pending' ? (
+                            {PICK_EACH.has(it.kind) && it.status === 'pending' ? (
                                 <div className="space-y-1">
                                     {(it.ties || []).map(t => (
                                         <div key={t.id} className="flex items-center gap-2">
@@ -106,7 +152,7 @@ export default function BeqReview() {
                         </CardContent>
                     </Card>
                 ))}
-                {items.length === 0 && <div className="text-muted-foreground">Nothing waiting for review.</div>}
+                {shown.length === 0 && <div className="text-muted-foreground">Nothing waiting for review.</div>}
             </div>
         </Container>
     );

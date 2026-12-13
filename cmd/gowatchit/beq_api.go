@@ -36,6 +36,7 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.POST("/queue/block", beqBlock)
 	g.POST("/queue/undo", beqUndo)
 	g.POST("/queue/approve-recommended", beqApproveRecommended)
+	g.POST("/queue/bulk", beqBulk)
 	g.GET("/decisions", beqDecisions)
 	g.DELETE("/decisions/:entry", beqUndecide)
 	g.GET("/fixes", beqFixes)
@@ -43,6 +44,8 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.POST("/fixes/:id", beqSetFix)
 	g.DELETE("/fixes/:id", beqDeleteFix)
 	g.POST("/override", beqOverride)
+	g.GET("/overrides", beqOverrides)
+	g.POST("/override/note", beqOverrideNote)
 	g.GET("/catalogue", beqCatalogue)
 	g.GET("/search", beqSearch)
 	g.POST("/kodi/test", beqKodiTest)
@@ -152,23 +155,11 @@ type decideReq struct {
 	PickID string `json:"pickId"`
 }
 
-// beqApprove approves a held BEQ. A blank BEQ for an edition file becomes a relabel fix; a tie approves the
-// picked entry; an updated pin moves the pin to the new version.
-func beqApprove(c *gin.Context) {
-	st := store(c)
-	if st == nil {
-		return
-	}
-	var r decideReq
-	if err := c.ShouldBindJSON(&r); err != nil {
-		fail(c, http.StatusBadRequest, err)
-		return
-	}
-	it, err := st.QueueItemFor(r.EntryID, r.Digest, r.TitleKey)
-	if err != nil || it == nil {
-		fail(c, http.StatusNotFound, errors.New("queue item not found"))
-		return
-	}
+var errPick = errors.New("pick one of the tied BEQs")
+
+// approveItem approves a queue item (see beqApprove); pickID is the chosen BEQ of a tie
+func approveItem(st *beqstore.Store, it *beqstore.QueueItem, pickID string) error {
+	var err error
 	entry := beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}
 	switch beq.HoldKind(it.Kind) {
 	case beq.HoldBlankEdition, beq.HoldCutForPlain:
@@ -177,12 +168,11 @@ func beqApprove(c *gin.Context) {
 			EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
 			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue",
 		}); err != nil {
-			fail(c, http.StatusInternalServerError, err)
-			return
+			return err
 		}
 		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
-	case beq.HoldTie:
-		pick := r.PickID
+	case beq.HoldTie, beq.HoldUHDMix:
+		pick := pickID
 		if pick == "" {
 			pick = it.EntryID
 		}
@@ -193,8 +183,7 @@ func beqApprove(c *gin.Context) {
 			}
 		}
 		if !found {
-			fail(c, http.StatusBadRequest, errors.New("pick one of the tied BEQs"))
-			return
+			return errPick
 		}
 		if err = st.Decide(entry, true, entry.Label()); err == nil {
 			err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "approved")
@@ -219,12 +208,45 @@ func beqApprove(c *gin.Context) {
 	default:
 		err = st.Decide(entry, true, it.Label)
 	}
-	if err != nil {
-		fail(c, http.StatusInternalServerError, err)
+	return err
+}
+
+// beqApprove approves a held BEQ. A blank BEQ for an edition file becomes a relabel fix; a tie approves the
+// picked entry; an updated pin moves the pin to the new version.
+func beqApprove(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var r decideReq
+	if err := c.ShouldBindJSON(&r); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	it, err := st.QueueItemFor(r.EntryID, r.Digest, r.TitleKey)
+	if err != nil || it == nil {
+		fail(c, http.StatusNotFound, errors.New("queue item not found"))
+		return
+	}
+	if err := approveItem(st, it, r.PickID); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, errPick) {
+			code = http.StatusBadRequest
+		}
+		fail(c, code, err)
 		return
 	}
 	recheckQuietly(it.TitleKey)
 	c.JSON(http.StatusOK, gin.H{"message": "approved"})
+}
+
+// blockItem blocks a queue item's BEQ ("not for this edition" stays limited to this title)
+func blockItem(st *beqstore.Store, it *beqstore.QueueItem) error {
+	if beqstore.TitleScoped(it.Kind) {
+		// "not for this cut": the BEQ stays available for the film's other files
+		return st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "blocked")
+	}
+	return st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, false, it.Label)
 }
 
 func beqBlock(c *gin.Context) {
@@ -242,13 +264,7 @@ func beqBlock(c *gin.Context) {
 		fail(c, http.StatusNotFound, errors.New("queue item not found"))
 		return
 	}
-	if beqstore.TitleScoped(it.Kind) {
-		// "not for this cut": the BEQ stays available for the film's other files
-		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "blocked")
-	} else {
-		err = st.Decide(beq.Entry{ID: it.EntryID, Digest: it.Digest, Title: it.Title}, false, it.Label)
-	}
-	if err != nil {
+	if err := blockItem(st, it); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
@@ -281,7 +297,7 @@ func beqUndo(c *gin.Context) {
 		if it.Status == "approved" {
 			err = st.DeleteFixFor(it.EntryID, string(beq.FixAlsoCut), it.RelabelTo)
 		}
-	case beq.HoldKind(it.Kind) == beq.HoldTie:
+	case beq.HoldKind(it.Kind) == beq.HoldTie, beq.HoldKind(it.Kind) == beq.HoldUHDMix:
 		for _, t := range it.Ties {
 			if err == nil {
 				err = st.Undecide(t.ID)
@@ -329,6 +345,92 @@ func beqApproveRecommended(c *gin.Context) {
 		n++
 	}
 	c.JSON(http.StatusOK, gin.H{"approved": n})
+}
+
+// beqBulk approves or blocks every waiting queue item of one kind (not ties: each needs its own pick)
+func beqBulk(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var b struct {
+		Kind   string `json:"kind"`
+		Action string `json:"action"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	switch beq.HoldKind(b.Kind) {
+	case beq.HoldTie, beq.HoldUHDMix:
+		fail(c, http.StatusBadRequest, errors.New("ties need a pick each"))
+		return
+	case beq.HoldWarning, beq.HoldAI, beq.HoldBlankEdition, beq.HoldCutForPlain, beq.HoldSpecial, beq.HoldPinUpdated:
+	default:
+		fail(c, http.StatusBadRequest, errors.New("unknown kind"))
+		return
+	}
+	if b.Action != "approve" && b.Action != "block" {
+		fail(c, http.StatusBadRequest, errors.New("action must be approve or block"))
+		return
+	}
+	items, err := st.Queue("pending")
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	n := 0
+	for i := range items {
+		it := &items[i]
+		if it.Kind != b.Kind {
+			continue
+		}
+		if b.Action == "approve" {
+			err = approveItem(st, it, "")
+		} else {
+			err = blockItem(st, it)
+		}
+		if err != nil {
+			fail(c, http.StatusInternalServerError, fmt.Errorf("after %d done: %w", n, err))
+			return
+		}
+		recheckQuietly(it.TitleKey)
+		n++
+	}
+	c.JSON(http.StatusOK, gin.H{"done": n})
+}
+
+func beqOverrides(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	rows, err := st.Overrides()
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, rows)
+}
+
+func beqOverrideNote(c *gin.Context) {
+	st := store(c)
+	if st == nil {
+		return
+	}
+	var b struct {
+		TitleKey string `json:"titleKey"`
+		Note     string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&b); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	if err := st.SetOverrideNote(b.TitleKey, b.Note); err != nil {
+		fail(c, http.StatusNotFound, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "saved"})
 }
 
 func beqDecisions(c *gin.Context) {

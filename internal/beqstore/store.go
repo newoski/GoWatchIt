@@ -72,6 +72,7 @@ func (s *Store) migrate() error {
 	// columns added later (an existing database gets them; "duplicate column" means it already has them)
 	for _, q := range []string{
 		`ALTER TABLE beq_overrides ADD COLUMN entry_title TEXT`,
+		`ALTER TABLE beq_overrides ADD COLUMN note TEXT`,
 	} {
 		if _, err := s.db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return fmt.Errorf("beqstore: %w", err)
@@ -271,6 +272,9 @@ type OverrideRow struct {
 	Label    string `json:"label"`
 	// EntryTitle: the pinned BEQ's catalogue title (see beq.Override)
 	EntryTitle string `json:"entryTitle"`
+	// Note: the user's own note on the Manual Overrides page (kept when the override changes)
+	Note      string `json:"note"`
+	UpdatedAt int64  `json:"updatedAt"`
 }
 
 // SetOverride stores an override; mode "" (automatic) removes it
@@ -281,11 +285,45 @@ func (s *Store) SetOverride(o OverrideRow) error {
 		_, err := s.db.Exec(`DELETE FROM beq_overrides WHERE title_key=?`, o.TitleKey)
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO beq_overrides(title_key,mode,entry_id,digest,title,label,entry_title,updated_at) VALUES(?,?,?,?,?,?,?,?)
+	_, err := s.db.Exec(`INSERT INTO beq_overrides(title_key,mode,entry_id,digest,title,label,entry_title,note,updated_at) VALUES(?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(title_key) DO UPDATE SET mode=excluded.mode, entry_id=excluded.entry_id, digest=excluded.digest,
-		title=excluded.title, label=excluded.label, entry_title=excluded.entry_title, updated_at=excluded.updated_at`,
-		o.TitleKey, o.Mode, o.EntryID, o.Digest, o.Title, o.Label, o.EntryTitle, now())
+		title=excluded.title, label=excluded.label, entry_title=excluded.entry_title,
+		note=COALESCE(NULLIF(excluded.note,''), beq_overrides.note), updated_at=excluded.updated_at`,
+		o.TitleKey, o.Mode, o.EntryID, o.Digest, o.Title, o.Label, o.EntryTitle, o.Note, now())
 	return err
+}
+
+// SetOverrideNote sets (or clears) the note on a title's override
+func (s *Store) SetOverrideNote(titleKey, note string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`UPDATE beq_overrides SET note=? WHERE title_key=?`, strings.TrimSpace(note), titleKey)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("no Manual Override for this title")
+	}
+	return nil
+}
+
+// Overrides lists every stored override (Manual Override and Disable BEQ), by title
+func (s *Store) Overrides() ([]OverrideRow, error) {
+	rows, err := s.db.Query(`SELECT title_key,mode,COALESCE(entry_id,''),COALESCE(digest,''),COALESCE(title,''),COALESCE(label,''),
+		COALESCE(entry_title,''),COALESCE(note,''),COALESCE(updated_at,0) FROM beq_overrides ORDER BY title COLLATE NOCASE`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OverrideRow{}
+	for rows.Next() {
+		var o OverrideRow
+		if err := rows.Scan(&o.TitleKey, &o.Mode, &o.EntryID, &o.Digest, &o.Title, &o.Label, &o.EntryTitle, &o.Note, &o.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 // Override returns the override for a title, if any

@@ -482,7 +482,7 @@ func Entries(c *ezbeq.BeqClient, s Subject) ([]beq.Entry, error) {
 		return ClipEntries(all, s.Parent, s.Year), nil
 	}
 	if s.TMDB == "" {
-		return nil, errors.New("no TMDB id for this title in Plex")
+		return nil, ErrNoTMDB
 	}
 	q.Set("tmdbid", s.TMDB)
 	all, err := search(c, q)
@@ -559,6 +559,9 @@ func withPinned(c *ezbeq.BeqClient, entries []beq.Entry, o *beq.Override) []beq.
 	return entries
 }
 
+// ErrNoTMDB: Plex has no TMDB id for the movie, so its BEQs can't be looked up
+var ErrNoTMDB = errors.New("Plex has no TMDB ID for this file")
+
 // Settings from the config
 func Settings(cfg models.EZBEQConfig) beq.Settings {
 	return beq.Settings{
@@ -569,8 +572,26 @@ func Settings(cfg models.EZBEQConfig) beq.Settings {
 		ApproveResolutionNotes: cfg.ApproveResolutionNotes,
 		ApproveCodecNotes:      cfg.ApproveCodecNotes,
 		UnknownLanguage:        cfg.UnknownLanguage,
-		OfferCutForPlain:       cfg.OfferCutForPlain,
+		UHDTrusted:             uhdTrusted(cfg.PreferredAuthor, cfg.UHDTrustThrough),
 	}
+}
+
+// uhdTrusted: the authors at or above the UHD trust line in the author order (none when the line names no one in
+// the list)
+func uhdTrusted(order, through string) []string {
+	through = strings.ToLower(strings.TrimSpace(through))
+	out := []string{}
+	for _, a := range strings.Split(order, ",") {
+		a = strings.TrimSpace(a)
+		if a == "" {
+			continue
+		}
+		out = append(out, a)
+		if strings.ToLower(a) == through {
+			return out
+		}
+	}
+	return nil
 }
 
 // Evaluate runs the rules for a subject
@@ -845,7 +866,7 @@ func holdText(v MatchView) string {
 		return v.Why
 	}
 	switch v.Held.Hold.Kind {
-	case beq.HoldTie:
+	case beq.HoldTie, beq.HoldUHDMix:
 		return v.Held.Hold.Text
 	default:
 		return v.Held.Entry.Label() + " · " + v.Held.Hold.Text

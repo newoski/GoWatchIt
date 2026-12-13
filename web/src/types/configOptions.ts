@@ -256,17 +256,8 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
             },
             {
                 key: 'autoapprovethreadcuts',
-                label: 'Auto-Approve Editions Based on Author Notes',
-                description: 'Auto-approve editions that authors confirmed as compatible in the BEQ AVSForum thread. Off = they go to the review queue too.',
-                type: 'checkbox',
-                defaultValue: true,
-                section: 'ezbeq',
-                group: 'Review Queue'
-            },
-            {
-                key: 'offercutforplain',
-                label: 'Offer Edition BEQs for Files With No Edition',
-                description: 'Your file doesn\'t name an edition, and the only BEQ for its track is for one (e.g. "Final Cut", "Extended"). On = that BEQ waits in the review queue, so you can confirm your file is that edition. Off = nothing loads.',
+                label: 'Accept Author Approvals',
+                description: 'Use a BEQ for another edition when its author confirmed in the AVSForum BEQ thread that it fits. Off = those wait in the review queue too.',
                 type: 'checkbox',
                 defaultValue: true,
                 section: 'ezbeq',
@@ -296,6 +287,14 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 description: 'In order of preference; use the arrows to reorder. Authors not listed are still used when none of these has a BEQ for the title. Recommended: aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007.',
                 type: 'authorOrder',
                 placeholder: 'aron7awol, t1g8rsfan, mobe1969, mikejl, kaelaria, halcyon888, bombaycat007',
+                section: 'ezbeq',
+                group: 'Authors'
+            },
+            {
+                key: 'uhdtrustthrough',
+                label: 'Prefer UHD BEQs From',
+                description: 'For a 4K file, a BEQ marked UHD (in its edition or note) from these authors wins over BEQs not marked UHD, even from a higher author. UHD BEQs from authors below the line never win on their own: if their bass differs by more than 10 dB from the pick, the title waits in the review queue ("UHD mix differs").',
+                type: 'uhdTrustLine', wide: true,
                 section: 'ezbeq',
                 group: 'Authors'
             },

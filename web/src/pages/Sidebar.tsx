@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Layout, LayoutDashboard, Settings, Logs, ListChecks, Inbox, Wrench } from "lucide-react";
+import { Layout, LayoutDashboard, Settings, Logs, ListChecks, Inbox, Wrench, GitBranch } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useShowDashboard } from "../lib/showDashboard";
 
@@ -15,13 +15,18 @@ const navItems = [
     icon: Settings
   },
   {
+    title: "Logic",
+    href: "/logic",
+    icon: GitBranch
+  },
+  {
     title: "Review queue",
     href: "/review",
     icon: Inbox
   },
   {
-    title: "Fixes",
-    href: "/fixes",
+    title: "Manual Overrides",
+    href: "/overrides",
     icon: Wrench
   },
   {

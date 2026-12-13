@@ -3,7 +3,7 @@ export interface ConfigOption {
     label: string;
     description: string;
     type: 'text' | 'checkbox' | 'number' | 'select' | 'password' | 'numberArray'
-        | 'mediaFolders' | 'movieLibraries' | 'tvLibraries' | 'authorOrder' | 'authorSet' | 'language' | 'port' | 'kodiAddress' | 'numberChoice';
+        | 'mediaFolders' | 'movieLibraries' | 'tvLibraries' | 'authorOrder' | 'authorSet' | 'language' | 'port' | 'kodiAddress' | 'numberChoice' | 'uhdTrustLine';
     // show the input under the label and description, full width (list editors)
     wide?: boolean;
     defaultValue?: string | boolean | number | number[];

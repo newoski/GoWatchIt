@@ -86,6 +86,23 @@ export interface FixRow {
     note: string;
 }
 
+export interface OverrideRow {
+    titleKey: string;
+    mode: 'pin' | 'never';
+    entryId: string;
+    digest: string;
+    title: string;
+    label: string;
+    entryTitle: string;
+    note: string;
+    updatedAt: number;
+}
+
+// how the page names a match status: Overridden / Never are Manual Override / BEQ disabled
+export function statusText(s: string): string {
+    return s === 'Overridden' ? 'Manual Override' : s === 'Never' ? 'BEQ disabled' : s;
+}
+
 export interface ScanStatus {
     running: boolean;
     done: number;

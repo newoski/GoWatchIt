@@ -1,5 +1,5 @@
 import { ConfigOption } from "../../types/config";
-import { AuthorOrderEditor, AuthorSetPicker, LanguagePicker, LibraryPicker, MediaFoldersEditor, PortInput, KodiAddressInput } from "./BeqPickers";
+import { AuthorOrderEditor, AuthorSetPicker, UHDTrustLinePicker, LanguagePicker, LibraryPicker, MediaFoldersEditor, PortInput, KodiAddressInput } from "./BeqPickers";
 
 interface ConfigInputProps {
     option: ConfigOption;
@@ -21,6 +21,8 @@ export function ConfigInput({ option, value, sectionValues, onChange }: ConfigIn
             return <LibraryPicker kind="show" value={String(value ?? '')} onChange={onChange} />;
         case 'authorOrder':
             return <AuthorOrderEditor value={String(value ?? '')} onChange={onChange} />;
+        case 'uhdTrustLine':
+            return <UHDTrustLinePicker value={String(value ?? '')} order={String(sectionValues?.preferredauthor ?? '')} onChange={onChange} />;
         case 'authorSet':
             return <AuthorSetPicker value={String(value ?? '')} onChange={onChange} />;
         case 'language':
