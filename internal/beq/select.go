@@ -16,7 +16,7 @@ import (
 // excludes it, a block by the user, codec, language, resolution-only notes, episode rules, edition.
 // Holds (a candidate that would win waits for approval instead of loading): author warnings, AI-made BEQs,
 // a blank BEQ for an edition file, and a tie the rules can't break.
-// Ranking (higher rung first): edition fit, resolution label, author order, most specific codec list,
+// Ranking (higher rung first): hand-made over AI-made (when AI-made BEQs are held), episode, edition fit, resolution label, author order, most specific codec list,
 // tie-break words, a "version 2" note. If the best candidate is held, nothing loads.
 func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 	if d == nil {
@@ -132,7 +132,8 @@ func containsFold(list []string, s string) bool {
 
 // rank positions, higher is better
 const (
-	rkEpisode = iota
+	rkHand = iota
+	rkEpisode
 	rkEditionKind
 	rkEditionShared
 	rkEditionExtra
@@ -150,7 +151,7 @@ const (
 )
 
 var rungNames = [rkLen]string{
-	"episode", "edition", "edition", "edition", "resolution label", "disc preference", "author order",
+	"hand-made", "episode", "edition", "edition", "edition", "resolution label", "disc preference", "author order",
 	"most specific codec list", "tie-break words", "version note",
 }
 
@@ -522,6 +523,11 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	}
 
 	rank = make([]int, rkLen+2)
+	if s.HoldAI && IsAICreated(e) {
+		// with AI-made BEQs held, a hand-made BEQ beats an AI-made one before anything else (even episode-specific);
+		// an AI-made BEQ only comes up when nothing hand-made fits the track
+		rank[rkHand] = -1
+	}
 	rank[rkEpisode] = episodeRank
 	rank[rkEditionKind] = fit.kind
 	rank[rkEditionShared] = fit.shared
@@ -787,6 +793,8 @@ func winWhy(best *Candidate, ok []*Candidate) string {
 	switch r := firstDiff(best.Rank, next.Rank); r {
 	case rkAuthor:
 		return "Author preference"
+	case rkHand:
+		return "Hand-made BEQ (the others are AI-made)"
 	case rkEpisode:
 		return "Episode-specific BEQ"
 	case rkTrustRes:

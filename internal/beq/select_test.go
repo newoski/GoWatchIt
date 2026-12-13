@@ -824,3 +824,54 @@ func TestBluRayTrustLine(t *testing.T) {
 		t.Fatalf("4K: %s %v %q", r.Status, r.Chosen, r.Why)
 	}
 }
+
+// VisionQuest (real catalogue entries): remixmark's AI-made episode BEQs used to beat mikejl's hand-made season BEQ
+// on the episode rung and then sit held; with AI-made BEQs held, the hand-made one wins outright
+func TestHandMadeBeatsAIEpisode(t *testing.T) {
+	b, err := os.ReadFile("testdata/trust_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all, vq []Entry
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range all {
+		if e.Title == "VisionQuest" {
+			vq = append(vq, e)
+		}
+	}
+	if len(vq) != 4 {
+		t.Fatalf("want 4 VisionQuest entries, got %d", len(vq))
+	}
+	ep := File{Codec: "DD+ Atmos", Resolution: "uhd", Languages: english(), Season: 1, Episode: 1}
+	s := defaultSettings()
+	s.HoldAI = true
+	r := Select(ep, vq, s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "mikejl" || r.Why != "Hand-made BEQ (the others are AI-made)" {
+		t.Fatalf("held AI: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	for _, c := range r.Candidates {
+		if c.Entry.Author == "remixmark" && c.OK && c.Reason != "lost on hand-made" {
+			t.Fatalf("remixmark reason %q", c.Reason)
+		}
+	}
+	// with AI-made BEQs treated like any BEQ, the episode-specific one wins again
+	s.HoldAI = false
+	r = Select(ep, vq, s, nil)
+	if r.Status != StatusLoads || r.Chosen.Author != "remixmark" || r.Why != "Episode-specific BEQ" {
+		t.Fatalf("AI not held: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	// only AI-made BEQs fit: still held for approval
+	s.HoldAI = true
+	var ai []Entry
+	for _, e := range vq {
+		if e.Author == "remixmark" {
+			ai = append(ai, e)
+		}
+	}
+	r = Select(ep, ai, s, nil)
+	if r.Status != StatusHeld {
+		t.Fatalf("AI only: %s %q", r.Status, r.Why)
+	}
+}

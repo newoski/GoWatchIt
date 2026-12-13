@@ -168,6 +168,7 @@ export default function Logic() {
                 summary="Checked from the top down; the first point where two BEQs differ decides.">
                 <div className="md:col-span-2 rounded-lg border border-border bg-background/60 p-3">
                     <div className="space-y-3 border-l-2 border-violet-500/30 ml-1.5 pl-0">
+                        {Boolean(c.holdaicreated) && <Rung title="Hand-made first">A hand-made BEQ beats an AI-made one, even one made for this episode. AI-made BEQs only come up when nothing hand-made fits your track.</Rung>}
                         <Rung title="Episode-specific">A BEQ made for this episode beats one for the whole season.</Rung>
                         <Rung title="Best edition fit">The BEQ that names your file's edition most closely.</Rung>
                         <Rung title="Disc label">A BEQ marked for the other format (Blu-ray on a 4K file) drops below the rest. Read from its edition or its note.</Rung>
