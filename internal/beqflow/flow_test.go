@@ -646,7 +646,7 @@ func TestKodiBackstopResumeAndStop(t *testing.T) {
 	})
 	k := newFakeKodi(t, 1, 2)
 	ha := newFakeHA(t)
-	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiBackstop = true })
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiBackstop, c.KodiFastStart = true, true })
 	px := newFakePlex(t, plexItem{
 		key: "12339", title: "Black Panther: Wakanda Forever", tmdb: "505642", res: "4k",
 		file: "/Tower/Movies/Black Panther Wakanda Forever (2022) Remux 2160p HDR AC3 2.0.mkv", tracks: []string{stereo, atmos},
@@ -731,5 +731,15 @@ func TestClassifySpecials(t *testing.T) {
 		if s.Kind != KindEpisode || s.File.Special != c.special || s.File.Season != c.se || s.File.Episode != c.ep {
 			t.Errorf("%s: kind %s special %v S%dE%d", c.name, s.Kind, s.File.Special, s.File.Season, s.File.Episode)
 		}
+	}
+}
+
+// the safety net follows "Use Kodi Playback Signals"
+func TestSafetyNetFollowsKodiSignals(t *testing.T) {
+	if !safetyNet(models.EZBEQConfig{KodiFastStart: true, KodiBackstop: true}) {
+		t.Fatal("on")
+	}
+	if safetyNet(models.EZBEQConfig{KodiFastStart: false, KodiBackstop: true}) {
+		t.Fatal("Kodi signals off: no safety net")
 	}
 }

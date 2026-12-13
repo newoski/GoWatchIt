@@ -7,10 +7,11 @@ import { Form, FloatingButton, SaveButton } from '../components/ui/form';
 import { PageHeader } from '../components/layout/PageHeader';
 import { useToast } from '../components/providers/toast';
 import { API_BASE_URL } from '../lib/const';
+import { CONFIG_SAVED } from '../lib/showDashboard';
 
 // the backend API base URL
 const TITLE = 'Configuration';
-const SAVE_BUTTON_TEXT = 'Save Configuration';
+const SAVE_BUTTON_TEXT = 'Save Settings';
 
 export default function ConfigurationPage() {
   const [config, setConfig] = useState<ConfigValue>({});
@@ -57,9 +58,10 @@ export default function ConfigurationPage() {
         throw new Error(data.error || response.statusText);
       }
 
+      window.dispatchEvent(new Event(CONFIG_SAVED));
       addToast({
-        title: 'Success',
-        description: 'Configuration saved successfully',
+        title: 'Settings saved',
+        description: '',
         variant: 'success',
       });
     } catch (error) {
@@ -79,6 +81,7 @@ export default function ConfigurationPage() {
           <ConfigSection
             key={section.name}
             name={section.name}
+            title={section.title}
             options={section.options}
             values={config}
             onChange={handleChange}

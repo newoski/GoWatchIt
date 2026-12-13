@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { Layout, LayoutDashboard, Settings, Logs, ListChecks, Inbox, Wrench } from "lucide-react";
 import { cn } from "../lib/utils";
+import { useShowDashboard } from "../lib/showDashboard";
 
 const navItems = [
   {
@@ -36,6 +37,8 @@ const navItems = [
 ] as const;
 
 export function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
+  const showDashboard = useShowDashboard();
+  const items = navItems.filter(item => item.href !== "/" || showDashboard !== false);
   return (
     <div className={cn("h-screen w-64 flex-col fixed left-0 top-0 z-50 border-r border-border bg-background", className)}>
       <div className="p-4">
@@ -47,7 +50,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
         </div>
 
         <nav className="space-y-2">
-          {navItems.map((item) => (
+          {items.map((item) => (
             <NavLink
               key={item.href}
               to={item.href}

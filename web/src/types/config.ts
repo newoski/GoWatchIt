@@ -9,6 +9,8 @@ export interface ConfigOption {
     defaultValue?: string | boolean | number | number[];
     options?: { label: string; value: string }[];
     section: string;
+    // settings with the same group are shown together under that subheading
+    group?: string;
     placeholder?: string;
     // number inputs only
     min?: number;
@@ -24,6 +26,8 @@ export interface ConfigOption {
   
   export interface ConfigSection {
     name: string;
+    // shown as the card title (default: the name, capitalised)
+    title?: string;
     enabled: boolean;
     options: ConfigOption[];
   }

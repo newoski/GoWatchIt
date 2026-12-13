@@ -706,10 +706,14 @@ func WebhookArrived(a models.Action) {
 	}
 }
 
+// safetyNet: the Kodi backstop is part of "Use Kodi Playback Signals" (KodiFastStart); KodiBackstop, no longer
+// in the web UI, stays on unless switched off in the database
+func safetyNet(cfg models.EZBEQConfig) bool { return cfg.KodiFastStart && cfg.KodiBackstop }
+
 // Paused: Plex's pause webhook arrived. With the Kodi backstop on, the watch carries on so that Kodi playing again
 // without a resume webhook still reloads the BEQ; otherwise it ends, as before.
 func Paused() {
-	if config.GetEZBeqConfig().KodiBackstop {
+	if safetyNet(config.GetEZBeqConfig()) {
 		watcher.SetPaused(true)
 		return
 	}
@@ -777,11 +781,11 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	playMu.Unlock()
 
 	follow := cfg.KodiFollowSwitches && s.kodi != nil && s.kodiIndex >= 0
-	if s.kodiWatch != nil && (follow || cfg.KodiBackstop) {
+	if s.kodiWatch != nil && (follow || safetyNet(cfg)) {
 		every, confirm := kodiPoll(cfg)
 		o := kodi.WatchOptions{Start: s.kodiIndex, Tracks: len(plex.AudioTracks(&mc)), Every: every, Confirm: confirm,
 			FollowSwitches: follow, OnSwitch: func(idx int) { reapply(ps, idx, false) }}
-		if cfg.KodiBackstop {
+		if safetyNet(cfg) {
 			// each callback acts only for the playback that started this watch, never a newer one
 			o.OnResume = func(idx int) { reapply(ps, idx, true) }
 			o.OnStop = func() { onKodiStop(ps) }

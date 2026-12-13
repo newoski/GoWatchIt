@@ -266,7 +266,7 @@ export default function BeqMatches() {
 
     return (
         <Container className="max-w-6xl">
-            <PageHeader title="Current matches" description="What each movie, episode and post-credits clip would load, and why. A BEQ choice you make applies from the next play." />
+            <PageHeader title="Current matches" description="What each movie and episode would load, and why. A BEQ choice you make applies from the next play." />
             <Card className="mb-4">
                 <CardContent className="p-4 flex flex-wrap items-center gap-3">
                     <Button onClick={startScan} disabled={scan?.running}>
@@ -289,12 +289,11 @@ export default function BeqMatches() {
 
             <Card className="mb-4">
                 <CardContent className="p-4 space-y-2">
-                    <div className="text-sm font-medium">Check a file: movie, TV episode or post-credits clip?</div>
+                    <div className="text-sm font-medium">Check a file: movie or TV episode?</div>
                     <div className="text-xs text-muted-foreground">
                         Files in a Plex TV library are always TV episodes. Anywhere else, the Media Folders setting decides (movies, tv or both);
                         a folder not listed counts as both: a file is a TV episode if its name has a season and episode in it
                         (e.g. <code>Show.Name.101.Title.mkv</code>, <code>Show - S01E02.mkv</code>, <code>Show - 1x02.mkv</code>), otherwise a movie.
-                        A Plex title like "Iron Man Post Credits Scene" is a post-credits clip and uses the film's BEQ.
                         Paste a path as Plex shows it (Get Info → Files) to check it with your current settings.
                     </div>
                     <div className="flex flex-wrap gap-2">

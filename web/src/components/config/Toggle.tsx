@@ -1,10 +1,11 @@
 interface ConfigToggleProps {
     section: string;
+    title?: string;
     enabled: boolean;
     onChange: (section: string, key: string, value: boolean) => void;
   }
   
-  export function ConfigToggle({ section, enabled, onChange }: ConfigToggleProps) {
+  export function ConfigToggle({ section, title, enabled, onChange }: ConfigToggleProps) {
     return (
       <div className="flex items-center gap-4">
         <input
@@ -18,7 +19,7 @@ interface ConfigToggleProps {
           htmlFor={`${section}-enabled`} 
           className="text-sm font-medium leading-none"
         >
-          Enable {section.charAt(0).toUpperCase() + section.slice(1)}
+          Enable {title || section.charAt(0).toUpperCase() + section.slice(1)}
         </label>
       </div>
     );

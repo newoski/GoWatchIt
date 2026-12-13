@@ -53,7 +53,7 @@ export default function BeqReview() {
     const approveRecommended = async () => {
         try {
             const r = await beqApi<{ approved: number }>('/queue/approve-recommended', { method: 'POST' });
-            addToast({ title: 'Approved', description: `${r.approved} informational warning(s) approved` });
+            addToast({ title: 'Approved', description: `${r.approved} info-only warning(s) approved` });
             load();
         } catch (e) {
             addToast({ title: 'Error', description: (e as Error).message, variant: 'destructive' });
@@ -63,15 +63,13 @@ export default function BeqReview() {
     return (
         <Container className="max-w-5xl">
             <PageHeader title="Review queue"
-                description="BEQs that never load on their own: author warnings, AI-made BEQs, BEQs that name no edition for a file that has one, BEQs for an edition when your file names none, and ties. Approve or block once; an updated BEQ comes back for review. Blocking an edition item only blocks it for that file. Changed your mind? Use Undo under All." />
+                description="BEQs GoWatchIt won't load without your OK: author warnings, AI-made BEQs, edition mismatches, season 0 specials and ties. Once approved, a BEQ is used until its author updates it; then it comes back here for approval." />
             <div className="flex flex-wrap gap-2 mb-4">
                 <Button size="sm" variant={show === 'pending' ? 'default' : 'outline'} onClick={() => setShow('pending')}>Waiting</Button>
                 <Button size="sm" variant={show === '' ? 'default' : 'outline'} onClick={() => setShow('')}>All</Button>
-                <Button size="sm" variant="secondary" onClick={approveRecommended}>Approve all recommended</Button>
+                <Button size="sm" variant="secondary" onClick={approveRecommended}>Approve all info-only warnings</Button>
                 <span className="basis-full md:basis-auto md:flex-1 text-xs text-muted-foreground self-center">
-                    "Recommended": warnings that only give information (an MV figure, a bit rate, a filter depth).
-                    "UHD only" / "only for the Atmos track" warnings have their own switches in Configuration.
-                </span>
+                    Info-only warnings just mention something (an MV figure, a bit rate, a filter depth). "UHD only" and "only for the Atmos track" warnings have their own switches in Configuration.</span>
             </div>
             <div className="space-y-3">
                 {items.map(it => (

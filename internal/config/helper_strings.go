@@ -328,6 +328,7 @@ func GetEZBeqConfig() models.EZBEQConfig {
 		return models.EZBEQConfig{
 			HoldAICreated: true, AutoApproveThreadCuts: true, ExactCodecDetection: true,
 			KodiTrackLookup: true, KodiFollowSwitches: true, KodiBackstop: true, KodiFastStart: true, OfferCutForPlain: true,
+			ShowDashboard: true,
 		}
 	}
 	return c
