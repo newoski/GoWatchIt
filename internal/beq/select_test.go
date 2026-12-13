@@ -752,6 +752,14 @@ func TestUHDTrustLineAndSameFilters(t *testing.T) {
 	if same != 1 {
 		t.Fatalf("Close Encounters: %d marked as the same filters", same)
 	}
+	if r.Why != "Only BEQ for this track (listed under several labels)" {
+		t.Fatalf("Close Encounters DC why: %q", r.Why)
+	}
+	// the plain file: "DC+SE+TC" and "Theatrical Cut" are the same filters too
+	r = Select(File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}, pick("Close Encounters of the Third Kind"), s, nil)
+	if r.Status != StatusLoads || r.Why != "Only BEQ for this track (listed under several labels)" {
+		t.Fatalf("Close Encounters plain: %s %q", r.Status, r.Why)
+	}
 }
 
 func TestNoMatchWording(t *testing.T) {

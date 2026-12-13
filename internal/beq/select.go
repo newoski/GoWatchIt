@@ -756,10 +756,21 @@ func uniq(l []string) []string {
 }
 
 func winWhy(best *Candidate, ok []*Candidate) string {
+	// the runner-up: the first BEQ that isn't the same filters under another label (those rank equal)
+	var next *Candidate
+	for _, c := range ok[1:] {
+		if !equal(c.Rank, best.Rank) {
+			next = c
+			break
+		}
+	}
 	if len(ok) == 1 {
 		return "Only BEQ for this track"
 	}
-	switch r := firstDiff(best.Rank, ok[1].Rank); r {
+	if next == nil {
+		return "Only BEQ for this track (listed under several labels)"
+	}
+	switch r := firstDiff(best.Rank, next.Rank); r {
 	case rkAuthor:
 		return "Author preference"
 	case rkEpisode:
