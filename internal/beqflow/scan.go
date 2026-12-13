@@ -2,6 +2,7 @@ package beqflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -27,6 +28,7 @@ type ScanStatus struct {
 	Error    string         `json:"error"`
 	Counts   map[string]int `json:"counts"`
 	NewHolds int            `json:"newHolds"`
+	Removed  int            `json:"removed"` // saved titles Plex no longer has (deleted, or re-added under a new ID)
 }
 
 var (
@@ -114,7 +116,9 @@ func runScan(ctx context.Context) error {
 		searchCache = nil
 		searchMu.Unlock()
 	}()
+	seen := make(map[string]bool, len(items))
 	for _, it := range items {
+		seen[it.RatingKey] = true
 		v, err := checkOne(ctx, pc, bc, st, cfg, it.RatingKey, "scan")
 		scanMu.Lock()
 		scan.Done++
@@ -128,8 +132,51 @@ func runScan(ctx context.Context) error {
 			log.Warn("BEQ scan", slog.String("title", it.Title), slog.Any("error", err))
 		}
 	}
-	log.Info("BEQ library scan finished", slog.Int("titles", len(items)))
+	removed := pruneGone(ctx, pc, st, seen)
+	scanMu.Lock()
+	scan.Removed = removed
+	scanMu.Unlock()
+	forgetOwned()
+	log.Info("BEQ library scan finished", slog.Int("titles", len(items)), slog.Int("removed", removed))
 	return nil
+}
+
+// pruneGone removes saved matches of titles Plex no longer has: anything the scan didn't see that Plex answers
+// "not found" for (a title in a library the scan doesn't cover is still found, and kept). Their waiting review
+// items are closed too. Returns how many were removed.
+func pruneGone(ctx context.Context, pc *plex.PlexClient, st *beqstore.Store, seen map[string]bool) int {
+	log := logger.GetLogger()
+	raws, err := st.Matches()
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, raw := range raws {
+		if ctx.Err() != nil {
+			break
+		}
+		var m struct {
+			Subject struct {
+				TitleKey  string `json:"titleKey"`
+				RatingKey string `json:"ratingKey"`
+				Title     string `json:"title"`
+			} `json:"subject"`
+		}
+		if json.Unmarshal(raw, &m) != nil || m.Subject.RatingKey == "" || seen[m.Subject.RatingKey] {
+			continue
+		}
+		if _, err := pc.MediaData(ctx, m.Subject.RatingKey); !errors.Is(err, plex.ErrNotFound) {
+			continue // still in Plex (or Plex didn't answer: keep it)
+		}
+		if err := st.DeleteMatch(m.Subject.TitleKey); err != nil {
+			log.Warn("removing a title gone from Plex", slog.Any("error", err))
+			continue
+		}
+		_ = st.ResolveTitle(m.Subject.TitleKey, "", "")
+		log.Info("Removed a title no longer in Plex", slog.String("title", m.Subject.Title), slog.String("rating_key", m.Subject.RatingKey))
+		n++
+	}
+	return n
 }
 
 // checkOne evaluates one Plex item (no playback, Plex's stored track) and records the result

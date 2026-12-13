@@ -339,6 +339,9 @@ func getEdition(data *models.MediaContainer) (models.Edition, error) {
 	return models.EditionNone, nil
 }
 
+// ErrNotFound: Plex has no such item (deleted, or re-added under a new rating key)
+var ErrNotFound = errors.New("not in Plex")
+
 func (c *PlexClient) makePlexReq(ctx context.Context, path string) ([]byte, error) {
 	// Construct the URL with url.URL
 	var u *url.URL
@@ -413,6 +416,9 @@ func (c *PlexClient) makePlexReq(ctx context.Context, path string) ([]byte, erro
 		return nil, err
 	}
 	if !strings.Contains(path, "playback") && (res.StatusCode < 200 || res.StatusCode > 299) {
+		if res.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("plex answered HTTP %d for %s: %w", res.StatusCode, u.Path, ErrNotFound)
+		}
 		return nil, fmt.Errorf("plex answered HTTP %d for %s", res.StatusCode, u.Path)
 	}
 	// only do this for playback

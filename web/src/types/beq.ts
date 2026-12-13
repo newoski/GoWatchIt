@@ -95,6 +95,7 @@ export interface ScanStatus {
     error: string;
     counts: Record<string, number>;
     newHolds: number;
+    removed?: number;
 }
 
 // author · edition · codecs; GoWatchIt sends the label (edition only when it names one), older records fall back here

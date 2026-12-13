@@ -271,6 +271,7 @@ export default function BeqMatches() {
                         {scan?.finished ? `Last scan: ${new Date(scan.finished * 1000).toLocaleString()}` : 'Not scanned yet'}
                         {scan?.error ? ` · ${scan.error}` : ''}
                         {scan?.newHolds ? ` · ${scan.newHolds} new in the review queue` : ''}
+                        {scan?.removed ? ` · ${scan.removed} removed (no longer in Plex)` : ''}
                     </span>
                 </CardContent>
             </Card>

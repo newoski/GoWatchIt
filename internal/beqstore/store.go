@@ -521,6 +521,14 @@ func (s *Store) Matches() ([]json.RawMessage, error) {
 	return out, rows.Err()
 }
 
+// DeleteMatch removes a title's saved match (a title gone from Plex)
+func (s *Store) DeleteMatch(titleKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM beq_matches WHERE title_key=?`, titleKey)
+	return err
+}
+
 // Match returns the stored match data for one title
 func (s *Store) Match(titleKey string) (json.RawMessage, error) {
 	var d string
