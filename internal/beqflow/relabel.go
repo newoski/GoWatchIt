@@ -26,16 +26,38 @@ func QueueTitle(s Subject) string {
 		parts = append(parts, fmt.Sprintf("%d%02d", se, ep))
 	}
 	name := episodeName(s)
-	if punctOrCase.ReplaceAllString(strings.ToLower(name), "") == punctOrCase.ReplaceAllString(strings.ToLower(s.Parent), "") {
-		name = nameFromFile(s.FileName, s.File.Season, s.File.Episode) // Plex's title is only the show name
+	// Plex has no real name ("Episode 3", or just the show name): the file name usually does
+	if placeholderName.MatchString(name) || punctOrCase.ReplaceAllString(strings.ToLower(name), "") == punctOrCase.ReplaceAllString(strings.ToLower(s.Parent), "") {
+		if f := nameFromFile(s.FileName, s.File.Season, s.File.Episode); f != "" {
+			name = f
+		} else if !placeholderName.MatchString(name) {
+			name = "" // only the show name, and the file has no episode name: leave it out
+		}
 	}
-	if name != "" {
+	if name = strings.TrimSpace(spaces.ReplaceAllString(name, " ")); name != "" {
 		parts = append(parts, name)
 	}
 	return strings.Join(parts, " · ")
 }
 
-var fileJunk = regexp.MustCompile(`(?i)^(\d{3,4}p|web(-?dl|rip)?|blu-?ray|bdrip|remux|hdr(10)?|dv|dovi|uhd|x26[45]|h\.?26[45]|hevc|dts(-?hd)?|truehd|atmos|e?ac3|ddp?(\d\.\d)?|aac|flac|ma|repack|proper|\d\.\d)$`)
+var (
+	fileJunk        = regexp.MustCompile(`(?i)^(\d{3,4}p|web(-?dl|rip)?|blu-?ray|bdrip|dvdrip|remux|hdr(10)?|dv|dovi|uhd|sdtv|hdtv|x26[45]|h\.?26[45]|hevc|xvid|divx|dts(-?hd)?|truehd|atmos|e?ac3|ddp?(\d\.\d)?|aac|mp3|flac|ma|repack|proper|\d\.\d)$`)
+	placeholderName = regexp.MustCompile(`(?i)^episode \d+$`)
+	audioCodec      = regexp.MustCompile(`(?i)^(dts(-?hd)?|truehd|atmos|e?ac3|ddp?(\d\.\d)?|aac|mp3|flac|pcm|lpcm)$`)
+)
+
+// isJunk: a quality/codec word that ends the name ("BluRay-1080p" counts: any of its hyphen parts is one)
+func isJunk(w string) bool {
+	if fileJunk.MatchString(w) {
+		return true
+	}
+	for _, part := range strings.Split(w, "-") {
+		if part != "" && fileJunk.MatchString(part) {
+			return true
+		}
+	}
+	return false
+}
 
 // nameFromFile: the episode name in a file name after its episode tag ("VisionQuest.107.Immolation.WEB-DL.2160p.mkv"
 // -> "Immolation"); "" when there's none
@@ -48,7 +70,8 @@ func nameFromFile(file string, season, episode int) string {
 		base = base[:i]
 	}
 	words := strings.FieldsFunc(base, func(r rune) bool { return r == '.' || r == '_' || r == ' ' })
-	tags := []*regexp.Regexp{regexp.MustCompile(fmt.Sprintf(`(?i)^s0*%de0*%d(-?e?\d+)*$`, season, episode))}
+	// SxxEyy, also inside a multi-episode tag (S09E23-E24 for episode 24)
+	tags := []*regexp.Regexp{regexp.MustCompile(fmt.Sprintf(`(?i)^s0*%d(e\d+-?)*e0*%d(-?e?\d+)*$`, season, episode))}
 	if season > 0 && episode > 0 {
 		tags = append(tags, regexp.MustCompile(fmt.Sprintf(`^%d%02d$`, season, episode)), regexp.MustCompile(fmt.Sprintf(`(?i)^%dx0*%d$`, season, episode)))
 	}
@@ -63,14 +86,26 @@ func nameFromFile(file string, season, episode int) string {
 			continue
 		}
 		var name []string
-		for _, n := range words[i+1:] {
-			if n == "-" {
-				continue
-			}
-			if fileJunk.MatchString(n) {
+		rest := words[i+1:]
+		for k, n := range rest {
+			if isJunk(n) {
 				break
 			}
+			// "Unknown" is a quality tag (it stands in for source and resolution) only when an audio codec follows
+			// ("Unknown.AC3.2.0"); "Paths.Unknown.WEB-DL" is a name
+			if strings.EqualFold(n, "unknown") && k+1 < len(rest) && audioCodec.MatchString(rest[k+1]) {
+				break
+			}
+			if strings.HasSuffix(n, "-") && len(n) > 1 { // "Together-.The.Men" was "Together: The Men"
+				n = strings.TrimSuffix(n, "-") + ":"
+			}
 			name = append(name, n)
+		}
+		for len(name) > 0 && name[len(name)-1] == "-" {
+			name = name[:len(name)-1]
+		}
+		for len(name) > 0 && name[0] == "-" {
+			name = name[1:]
 		}
 		return strings.Join(name, " ")
 	}
@@ -78,7 +113,9 @@ func nameFromFile(file string, season, episode int) string {
 }
 
 var (
-	leadingTag  = regexp.MustCompile(`(?i)^[\s:·\-–—]*(s\d+\s*e\d+([\s\-]*e?\d+)*)?[\s:·\-–—]*`)
+	// separators, a "(2003)" year (Plex's show name often lacks it) and an SxxEyy tag at the start of a title
+	leadingTag  = regexp.MustCompile(`(?i)^[\s:·\-–—]*(\((19|20)\d\d\))?[\s:·\-–—]*(s\d+\s*e\d+([\s\-]*e?\d+)*)?[\s:·\-–—]*`)
+	spaces      = regexp.MustCompile(`\s{2,}`)
 	punctOrCase = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
@@ -149,8 +186,9 @@ func newWording(s string) string {
 
 // labelFormat is the version of the saved wording; bump it when labels or queue titles change, and the next start
 // rewrites the saved records once
-const labelFormat = "3" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
+const labelFormat = "4" // 2: author · edition · codec, edition only when it matters; queue "Show · 101 · Name"; "edition" not "cut"
 // 3: no "Extended Edition edition"; queue episode names from the file name when Plex has only the show name
+// 4: also when Plex's name is a placeholder ("Episode 3"), e.g. season 0 specials
 
 // RefreshSaved rewrites the wording saved before the current label format: each match record's chosen label
 // (and its BEQ list, which then carries GoWatchIt's labels), the review queue's titles and labels, and the labels
