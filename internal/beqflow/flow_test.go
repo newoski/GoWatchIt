@@ -373,7 +373,7 @@ func TestHeldBEQNotifiesEveryPlayAndApprovalLoads(t *testing.T) {
 	if last, _, patches, _ := ez.state(); last != "Empty" || patches != 0 {
 		t.Fatalf("held BEQ was loaded: %s", last)
 	}
-	if m := ha.messages(); len(m) != 2 || !strings.Contains(m[0], "held for review") {
+	if m := ha.messages(); len(m) != 2 || !strings.Contains(m[0], "BEQ Held for Review") {
 		t.Fatalf("want a held notification per play: %v", m)
 	}
 	q, _ := testStore.Queue("pending")

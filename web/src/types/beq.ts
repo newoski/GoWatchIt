@@ -147,3 +147,9 @@ export interface Classification {
     skipWhy?: string;
     warnings?: string[];
 }
+
+export interface ActiveResponse {
+    active: { playing: boolean; paused: boolean; titleKey?: string; since?: number };
+    match?: BeqMatch;
+    queue?: QueueItem[];
+}

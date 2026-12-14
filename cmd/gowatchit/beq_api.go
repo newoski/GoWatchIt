@@ -45,6 +45,7 @@ func registerBeqRoutes(r *gin.Engine) {
 	g.DELETE("/fixes/:id", beqDeleteFix)
 	g.POST("/override", beqOverride)
 	g.GET("/overrides", beqOverrides)
+	g.GET("/active", beqActive)
 	g.POST("/override/note", beqOverrideNote)
 	g.GET("/catalogue", beqCatalogue)
 	g.GET("/search", beqSearch)
@@ -123,15 +124,51 @@ func beqRecheck(c *gin.Context) {
 var runRecheck = func(f func()) { go f() }
 
 // recheckQuietly refreshes a title's match after a decision; failures only get logged
+// If the title is playing now (and not paused), its BEQ is chosen and loaded again straight away instead.
 func recheckQuietly(titleKey string) {
-	if !strings.HasPrefix(titleKey, "plex:") {
-		return
-	}
 	runRecheck(func() {
+		if beqflow.ReloadIfPlaying(titleKey) || !strings.HasPrefix(titleKey, "plex:") {
+			return
+		}
 		if _, err := beqflow.Recheck(context.Background(), strings.TrimPrefix(titleKey, "plex:")); err != nil {
 			logger.GetLogger().Warn("BEQ recheck after a decision failed", "error", err)
 		}
 	})
+}
+
+// beqActive: the title playing now, its latest result and its waiting review items (the Active page)
+func beqActive(c *gin.Context) {
+	a := beqflow.Active()
+	out := gin.H{"active": a}
+	if !a.Playing {
+		c.JSON(http.StatusOK, out)
+		return
+	}
+	st := store(c)
+	if st == nil {
+		return
+	}
+	m, err := st.Match(a.TitleKey)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	if m != nil {
+		out["match"] = m
+	}
+	items, err := st.Queue("pending")
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	mine := []beqstore.QueueItem{}
+	for _, it := range items {
+		if it.TitleKey == a.TitleKey {
+			mine = append(mine, it)
+		}
+	}
+	out["queue"] = mine
+	c.JSON(http.StatusOK, out)
 }
 
 func beqQueue(c *gin.Context) {

@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Layout, LayoutDashboard, Settings, Logs, ListChecks, Inbox, Wrench, GitBranch } from "lucide-react";
+import { Layout, LayoutDashboard, Settings, Logs, ListChecks, Inbox, Wrench, GitBranch, PlayCircle } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useShowDashboard } from "../lib/showDashboard";
 
@@ -8,6 +8,11 @@ const navItems = [
     title: "Dashboard",
     href: "/",
     icon: LayoutDashboard
+  },
+  {
+    title: "Active Movie",
+    href: "/active",
+    icon: PlayCircle
   },
   {
     title: "Configuration",

@@ -264,3 +264,18 @@ func TestOverrideNotes(t *testing.T) {
 	require.Equal(t, "UHD disc", rows[0].Note)
 	_ = st
 }
+
+func TestActiveNothingPlaying(t *testing.T) {
+	r, _ := beqRouter(t)
+	w := call(t, r, http.MethodGet, "/api/beq/active", ``)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var res struct {
+		Active struct {
+			Playing bool `json:"playing"`
+		} `json:"active"`
+		Queue []beqstore.QueueItem `json:"queue"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &res))
+	require.False(t, res.Active.Playing)
+	require.Nil(t, res.Queue)
+}

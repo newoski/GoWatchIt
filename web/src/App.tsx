@@ -10,6 +10,7 @@ import BeqMatches from "./pages/BeqMatches"
 import BeqReview from "./pages/BeqReview"
 import BeqOverrides from "./pages/BeqOverrides"
 import Logic from "./pages/Logic"
+import ActiveMovie from "./pages/ActiveMovie"
 import { ToastContextProvider } from "./components/providers/toast";
 
 function App() {
@@ -22,6 +23,7 @@ function App() {
             <Routes>
               <Route path="/" element={showDashboard === false ? <Navigate to="/configuration" replace /> : showDashboard ? <Dashboard /> : null} />
               <Route path="/configuration" element={<ConfigurationPage />} />
+              <Route path="/active" element={<ActiveMovie />} />
               <Route path="/matches" element={<BeqMatches />} />
               <Route path="/review" element={<BeqReview />} />
               <Route path="/overrides" element={<BeqOverrides />} />

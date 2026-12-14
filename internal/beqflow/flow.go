@@ -707,6 +707,7 @@ type playState struct {
 	subject Subject
 	mc      models.MediaContainer
 	req     models.BeqSearchRequest
+	paused  bool // paused in Plex or Kodi: an approval loads on resume, not straight away
 }
 
 // StopWatching ends the watch on Kodi (stop, a new title)
@@ -717,14 +718,79 @@ func StopWatching() { watcher.Stop() }
 func WebhookArrived(a models.Action) {
 	switch a {
 	case models.ActionPlay, models.ActionResume:
+		setPaused(false)
 		watcher.SetPaused(false)
 	case models.ActionPause:
 		forgetFastStarts()
+		setPaused(true)
 		Paused()
 	case models.ActionStop:
 		forgetFastStarts()
 		watcher.Stop()
+		playMu.Lock()
+		lastPlay = nil // nothing is playing: the Active page shows nothing, an approval loads nothing
+		playMu.Unlock()
 	}
+}
+
+func setPaused(v bool) {
+	playMu.Lock()
+	if lastPlay != nil {
+		lastPlay.paused = v
+	}
+	playMu.Unlock()
+}
+
+// ActiveView: what's playing now, for the Active page
+type ActiveView struct {
+	Playing  bool   `json:"playing"`
+	Paused   bool   `json:"paused"`
+	TitleKey string `json:"titleKey,omitempty"`
+	Since    int64  `json:"since,omitempty"`
+}
+
+// Active reports the title playing now (the last play GoWatchIt handled that hasn't stopped)
+func Active() ActiveView {
+	playMu.Lock()
+	defer playMu.Unlock()
+	if lastPlay == nil {
+		return ActiveView{}
+	}
+	return ActiveView{Playing: true, Paused: lastPlay.paused, TitleKey: lastPlay.subject.TitleKey, Since: lastPlay.at.Unix()}
+}
+
+// ReloadIfPlaying chooses and loads the BEQ again for titleKey if it is playing now and not paused (after an
+// approval, a block or a Manual Override). It reports whether it did; if not, the caller rechecks the title instead.
+func ReloadIfPlaying(titleKey string) bool {
+	playMu.Lock()
+	p := lastPlay
+	ok := p != nil && !p.paused && titleKey != "" && p.subject.TitleKey == titleKey
+	playMu.Unlock()
+	if !ok {
+		return false
+	}
+	log := logger.GetLogger()
+	beqClient, err := ezbeq.NewClient()
+	if err != nil {
+		log.Error("ezBEQ client", slog.Any("error", err))
+		return false
+	}
+	ha, _ := homeassistant.NewClient()
+	applyMu.Lock()
+	defer applyMu.Unlock()
+	playMu.Lock()
+	stale := lastPlay != p || p.paused
+	s := p.subject
+	playMu.Unlock()
+	if stale {
+		return false
+	}
+	log.Info("Decision made while playing: choosing the BEQ again", slog.String("title", s.Title))
+	req := p.req
+	if err := apply(context.Background(), s, beqClient, ha, &req, config.GetEZBeqConfig(), "approved while playing"); err != nil {
+		log.Error("BEQ after a decision while playing", slog.Any("error", err))
+	}
+	return true
 }
 
 // safetyNet: the Kodi backstop is part of "Use Kodi Playback Signals" (KodiFastStart); KodiBackstop, no longer
@@ -851,7 +917,7 @@ func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homea
 	case beq.StatusHeld:
 		unload(log, beqClient, req)
 		// every play, as asked: the queue item stays until it's approved or blocked
-		notify(log, ha, cfg.NotifyOnLoad, heldMsg(notifyName(s), holdText(v)))
+		notify(log, ha, cfg.NotifyOnLoad, heldMsg)
 	default: // no match, never
 		if beqClient.IsProfileLoaded() {
 			unload(log, beqClient, req)
@@ -873,25 +939,8 @@ func loadedMsg(title, chosen string) string { return "BEQ loaded: " + title + " 
 
 func unloadedMsg(title, why string) string { return "BEQ unloaded: " + title + " · " + why }
 
-func heldMsg(title, reason string) string {
-	end := ". "
-	if strings.HasSuffix(reason, "?") || strings.HasSuffix(reason, ".") {
-		end = " "
-	}
-	return "BEQ held for review: " + title + " · " + reason + end + "Approve it in GoWatchIt."
-}
-
-func holdText(v MatchView) string {
-	if v.Held == nil || v.Held.Hold == nil {
-		return v.Why
-	}
-	switch v.Held.Hold.Kind {
-	case beq.HoldTie, beq.HoldUHDMix, beq.HoldBDMix:
-		return v.Held.Hold.Text
-	default:
-		return v.Held.Entry.Label() + " · " + v.Held.Hold.Text
-	}
-}
+// heldMsg: short on purpose; the Active page shows what's held and why
+const heldMsg = "BEQ Held for Review"
 
 // notify sends a Home Assistant notification when the matching setting (Notify On Load / On Unload) is on
 func notify(log *slog.Logger, ha *homeassistant.HomeAssistantClient, enabled bool, msg string) {
@@ -975,6 +1024,9 @@ func reapply(want *playState, idx int, resumed bool) {
 	playMu.Lock()
 	if lastPlay == p {
 		lastPlay.subject = s
+		if resumed {
+			lastPlay.paused = false
+		}
 	}
 	playMu.Unlock()
 }
@@ -1027,6 +1079,9 @@ func onKodiPause(want *playState) {
 	if p == nil || (want != nil && p != want) {
 		return
 	}
+	playMu.Lock()
+	p.paused = true
+	playMu.Unlock()
 	log.Warn("Kodi paused but Plex sent no pause: unloading", slog.String("title", p.subject.Title))
 	if beqClient.IsProfileLoaded() {
 		req := p.req

@@ -1,32 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Container } from '../components/layout/Container';
 import { PageHeader } from '../components/layout/PageHeader';
-import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { Badge } from '../components/ui/badge';
 import { useToast } from '../components/providers/toast';
-import { beqApi, entryLabel, type QueueItem } from '../types/beq';
-
-const KIND_TEXT: Record<string, string> = {
-    warning: 'Author warning',
-    ai: 'AI-made',
-    blank_edition: 'Edition: BEQ has none',
-    cut_for_plain: 'Edition: file has none',
-    special: 'Season 0 special',
-    tie: 'Tie',
-    uhd_mix: 'UHD mix differs',
-    bd_mix: 'Blu-ray mix differs',
-    pin_updated: 'Manual Override BEQ updated',
-};
-
-// kinds where each item needs its own pick, so there's no Approve all / Block all
-const PICK_EACH = new Set(['tie', 'uhd_mix', 'bd_mix']);
-
-const STATUS_TEXT: Record<string, string> = {
-    approved: 'Approved',
-    blocked: 'Blocked',
-    resolved: 'No longer needed',
-};
+import { beqApi, type QueueItem } from '../types/beq';
+import { KIND_TEXT, PICK_EACH, QueueCard } from '../components/beq/QueueCard';
 
 export default function BeqReview() {
     const { addToast } = useToast();
@@ -119,40 +97,7 @@ export default function BeqReview() {
                     Info-only warnings just mention something (an MV figure, a bit rate, a filter depth). "UHD only" and "only for the Atmos track" warnings have their own switches in Configuration.</span>
             </div>
             <div className="space-y-3">
-                {shown.map(it => (
-                    <Card key={`${it.entryId}-${it.digest}-${it.titleKey}`}>
-                        <CardContent className="p-4 space-y-2">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-semibold">{it.title} {it.year ? `(${it.year})` : ''}</span>
-                                <Badge variant="outline">{KIND_TEXT[it.kind] || it.kind}</Badge>
-                                {it.category && it.category !== 'other' && <Badge variant="secondary">{it.category}</Badge>}
-                                {it.status !== 'pending' && <Badge>{STATUS_TEXT[it.status] || it.status}</Badge>}
-                                {(it.status === 'approved' || it.status === 'blocked') && (
-                                    <Button size="sm" variant="ghost" onClick={() => act('/queue/undo', it)}>Undo</Button>
-                                )}
-                            </div>
-                            <div className="text-sm">{it.label}</div>
-                            <div className="text-sm text-muted-foreground">{it.text}</div>
-                            {PICK_EACH.has(it.kind) && it.status === 'pending' ? (
-                                <div className="space-y-1">
-                                    {(it.ties || []).map(t => (
-                                        <div key={t.id} className="flex items-center gap-2">
-                                            <Button size="sm" onClick={() => act('/queue/approve', it, t.id)}>Use this one</Button>
-                                            <span className="text-sm">{entryLabel(t)}{t.note ? ` · ${t.note}` : ''}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : it.status === 'pending' && (
-                                <div className="flex gap-2">
-                                    <Button size="sm" onClick={() => act('/queue/approve', it)}>
-                                        {it.kind === 'blank_edition' ? `Approve: use it for "${it.relabelTo}"` : it.kind === 'cut_for_plain' ? 'Approve: my file is that edition' : it.kind === 'special' ? 'Approve: use it for this special' : 'Approve'}
-                                    </Button>
-                                    <Button size="sm" variant="destructive" onClick={() => act('/queue/block', it)}>Block</Button>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                ))}
+                {shown.map(it => <QueueCard key={`${it.entryId}-${it.digest}-${it.titleKey}`} it={it} act={act} />)}
                 {shown.length === 0 && <div className="text-muted-foreground">Nothing waiting for review.</div>}
             </div>
         </Container>
