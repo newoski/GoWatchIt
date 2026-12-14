@@ -947,3 +947,22 @@ func TestTitleBlockCoversTheQuestion(t *testing.T) {
 		t.Fatalf("another blank BEQ came up for the edition: %s %q", r.Status, r.Why)
 	}
 }
+
+// Home Alone (1990), mobe1969, with the warning as the author wrote it: a UHD note, so it loads on Owen's 4K file
+// when resolution notes are approved, and is turned down on a Blu-ray
+func TestHomeAloneUHDWarning(t *testing.T) {
+	ff := []json.RawMessage{json.RawMessage(`{"type":"LowShelf","freq":20,"gain":5,"q":0.7}`)}
+	ha := []Entry{{ID: "h", Title: "Home Alone", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Digest: "a1ec7265",
+		Warnings: FlexList{"UHD ONLY - DO NOT USE ON BLU-RAY"}, Filters: ff}}
+	if c := categorize("UHD ONLY - DO NOT USE ON BLU-RAY"); c != WarnResolution {
+		t.Fatalf("category %v", c)
+	}
+	s := defaultSettings()
+	s.ApproveResolutionNotes = true
+	if r := Select(File{Codec: "DTS-HD MA 5.1", Resolution: "uhd", Languages: english()}, ha, s, nil); r.Status != StatusLoads {
+		t.Fatalf("4K file: %s %q", r.Status, r.Why)
+	}
+	if r := Select(File{Codec: "DTS-HD MA 5.1", Resolution: "1080p", Languages: english()}, ha, s, nil); r.Status == StatusLoads {
+		t.Fatalf("Blu-ray file loaded a UHD-only BEQ: %q", r.Why)
+	}
+}

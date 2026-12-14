@@ -452,6 +452,7 @@ func search(c *ezbeq.BeqClient, q url.Values) ([]beq.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	e = fixWarnings(e)
 	searchMu.Lock()
 	if searchCache != nil {
 		searchCache[key] = e
