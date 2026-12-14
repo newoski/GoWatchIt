@@ -846,19 +846,39 @@ func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homea
 			return err
 		}
 		if loaded {
-			notify(log, ha, cfg.NotifyOnLoad, fmt.Sprintf("BEQ loaded: %s (%d) · %s", s.Title, s.Year, v.ChosenText))
+			notify(log, ha, cfg.NotifyOnLoad, loadedMsg(notifyName(s), v.ChosenText))
 		}
 	case beq.StatusHeld:
 		unload(log, beqClient, req)
 		// every play, as asked: the queue item stays until it's approved or blocked
-		notify(log, ha, cfg.NotifyOnLoad, fmt.Sprintf("BEQ held for review: %s (%d) · %s. Approve it in GoWatchIt.", s.Title, s.Year, holdText(v)))
+		notify(log, ha, cfg.NotifyOnLoad, heldMsg(notifyName(s), holdText(v)))
 	default: // no match, never
 		if beqClient.IsProfileLoaded() {
 			unload(log, beqClient, req)
-			notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · %s", s.Title, s.Year, v.Why))
+			notify(log, ha, cfg.NotifyOnUnLoad, unloadedMsg(notifyName(s), v.Why))
 		}
 	}
 	return nil
+}
+
+// notifyName: a movie with its year ("Fight Club (1999)"); a TV episode without one ("VisionQuest S01E01 · No Strings")
+func notifyName(s Subject) string {
+	if s.Kind == KindEpisode || s.Year <= 0 {
+		return s.Title
+	}
+	return fmt.Sprintf("%s (%d)", s.Title, s.Year)
+}
+
+func loadedMsg(title, chosen string) string { return "BEQ loaded: " + title + " · " + chosen }
+
+func unloadedMsg(title, why string) string { return "BEQ unloaded: " + title + " · " + why }
+
+func heldMsg(title, reason string) string {
+	end := ". "
+	if strings.HasSuffix(reason, "?") || strings.HasSuffix(reason, ".") {
+		end = " "
+	}
+	return "BEQ held for review: " + title + " · " + reason + end + "Approve it in GoWatchIt."
 }
 
 func holdText(v MatchView) string {
@@ -984,7 +1004,7 @@ func onKodiStop(want *playState) {
 	if beqClient.IsProfileLoaded() {
 		req := p.req
 		unload(log, beqClient, &req)
-		notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · Kodi stopped", p.subject.Title, p.subject.Year))
+		notify(log, ha, cfg.NotifyOnUnLoad, unloadedMsg(notifyName(p.subject), "Kodi stopped"))
 	}
 }
 
@@ -1011,7 +1031,7 @@ func onKodiPause(want *playState) {
 	if beqClient.IsProfileLoaded() {
 		req := p.req
 		unload(log, beqClient, &req)
-		notify(log, ha, cfg.NotifyOnUnLoad, fmt.Sprintf("BEQ unloaded: %s (%d) · Kodi paused", p.subject.Title, p.subject.Year))
+		notify(log, ha, cfg.NotifyOnUnLoad, unloadedMsg(notifyName(p.subject), "Kodi paused"))
 	}
 }
 
