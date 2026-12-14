@@ -354,7 +354,7 @@ func TestPlayFallsBackToPlexTrack(t *testing.T) {
 
 // An AI-made BEQ is held: nothing loads, the queue gets it, and every play notifies
 func TestHeldBEQNotifiesEveryPlayAndApprovalLoads(t *testing.T) {
-	_ = testStore.Undecide("cww") // the store is shared across runs (-count)
+	_ = testStore.Undecide("cww", "") // the store is shared across runs (-count)
 	ez := newFakeEz(t, []beq.Entry{
 		{ID: "cww", Title: "Charlie Wilson's War", Year: 2007, Author: "remixmark", Edition: "UHD", Note: "AI Created", AudioTypes: []string{"DTS-HD MA 5.1"}, TMDB: "6538", Digest: "d1"},
 	})

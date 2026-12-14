@@ -875,3 +875,75 @@ func TestHandMadeBeatsAIEpisode(t *testing.T) {
 		t.Fatalf("AI only: %s %q", r.Status, r.Why)
 	}
 }
+
+// ezBEQ renumbers entries on every catalogue update (the IDs on Owen's Tower changed from …602c9c8_1751 to
+// …a7b0ea5_1751 on Dec 14): decisions, blocks, fixes and Manual Overrides follow the digest to the new ID
+func TestDecisionsSurviveRenumbering(t *testing.T) {
+	ff := []json.RawMessage{json.RawMessage(`{"type":"LowShelf","freq":20,"gain":5,"q":0.7}`)}
+	sword := []Entry{{ID: "new_13409", Title: "The Sword in the Stone", Author: "remixmark", AudioTypes: []string{"DTS-HD MA 5.1"}, Note: "AI Created", Digest: "sw", Filters: ff}}
+	file := File{Codec: "DTS-HD MA 5.1", Languages: english()}
+	s := defaultSettings()
+	s.HoldAI = true
+	d := &Decisions{ByEntry: map[string]Decision{"old_13406": {Approved: false, Digest: "sw"}}}
+	if r := Select(file, sword, s, d); r.Status != StatusNoMatch || r.Candidates[0].Reason != "blocked by you" {
+		t.Fatalf("block lost on renumbering: %s %q", r.Status, r.Why)
+	}
+	d = &Decisions{ByEntry: map[string]Decision{"old_13406": {Approved: true, Digest: "sw"}}}
+	if r := Select(file, sword, s, d); r.Status != StatusLoads {
+		t.Fatalf("approval lost on renumbering: %s %q", r.Status, r.Why)
+	}
+	// an author update (new digest) still asks again
+	d = &Decisions{ByEntry: map[string]Decision{"old_13406": {Approved: true, Digest: "older"}}}
+	if r := Select(file, sword, s, d); r.Status != StatusHeld {
+		t.Fatalf("updated BEQ not asked again: %s %q", r.Status, r.Why)
+	}
+
+	two := []Entry{
+		{ID: "new_1", Title: "Heat", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, Digest: "a", Filters: ff},
+		{ID: "new_2", Title: "Heat", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Digest: "m", Filters: ff},
+	}
+	d = &Decisions{Override: &Override{Mode: OverridePin, EntryID: "old_2", Digest: "m"}}
+	if r := Select(file, two, defaultSettings(), d); r.Status != StatusOverridden || r.Chosen.Author != "mobe1969" {
+		t.Fatalf("Manual Override lost on renumbering: %s %v", r.Status, r.Chosen)
+	}
+	d = &Decisions{Fixes: []Fix{{EntryID: "old_1", Digest: "a", Kind: FixExclude, Enabled: true}}}
+	if r := Select(file, two, defaultSettings(), d); r.Status != StatusLoads || r.Chosen.Author != "mobe1969" {
+		t.Fatalf("correction lost on renumbering: %s %v", r.Status, r.Chosen)
+	}
+}
+
+// Band of Brothers "He Has Seen War" (Owen's Tower, Dec 14): blocking aron7awol's season 1 BEQ for the special
+// brought up mobe1969's, then halcyon888's. "No" to the question covers every BEQ that asks it for this file.
+func TestTitleBlockCoversTheQuestion(t *testing.T) {
+	ff := []json.RawMessage{json.RawMessage(`{"type":"LowShelf","freq":20,"gain":5,"q":0.7}`)}
+	bob := []Entry{
+		{ID: "a", Title: "Band of Brothers", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "1", Digest: "da", Filters: ff},
+		{ID: "m", Title: "Band of Brothers", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "1", Digest: "dm", Filters: ff},
+		{ID: "h", Title: "Band of Brothers", Author: "halcyon888", AudioTypes: []string{"DTS-HD MA 5.1"}, Season: "1", Digest: "dh", Filters: ff},
+	}
+	special := File{Codec: "DTS-HD MA 5.1", Season: 0, Episode: 1, Special: true, Languages: english()}
+	if r := Select(special, bob, defaultSettings(), nil); r.Status != StatusHeld {
+		t.Fatalf("special not held: %s %q", r.Status, r.Why)
+	}
+	d := &Decisions{TitleBlocks: map[string]string{"a": "da"}, TitleBlockedKinds: map[HoldKind]bool{HoldSpecial: true}}
+	r := Select(special, bob, defaultSettings(), d)
+	if r.Status != StatusNoMatch {
+		t.Fatalf("another author's season BEQ came up for the special: %s %q", r.Status, r.Why)
+	}
+
+	cr := []Entry{
+		{ID: "a", Title: "Casino Royale", Author: "aron7awol", AudioTypes: []string{"DTS-HD MA 5.1"}, Digest: "da", Filters: ff},
+		{ID: "m", Title: "Casino Royale", Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 5.1"}, Digest: "dm", Filters: ff},
+		{ID: "x", Title: "Casino Royale", Author: "kaelaria", AudioTypes: []string{"DTS-HD MA 5.1"}, Edition: "Extended", Digest: "dx", Filters: ff},
+	}
+	ext := File{Codec: "DTS-HD MA 5.1", Edition: "Extended Edition", Languages: english()}
+	d = &Decisions{TitleBlocks: map[string]string{"a": "da"}, TitleBlockedKinds: map[HoldKind]bool{HoldBlankEdition: true}}
+	r = Select(ext, cr, defaultSettings(), d)
+	if r.Status != StatusLoads || r.Chosen.Author != "kaelaria" {
+		t.Fatalf("a BEQ made for the edition should still load: %s %v %q", r.Status, r.Chosen, r.Why)
+	}
+	r = Select(ext, cr[:2], defaultSettings(), d)
+	if r.Status != StatusNoMatch {
+		t.Fatalf("another blank BEQ came up for the edition: %s %q", r.Status, r.Why)
+	}
+}

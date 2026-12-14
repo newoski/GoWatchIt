@@ -259,7 +259,7 @@ func RefreshSaved(st *beqstore.Store) {
 		title, label, text := it.Title, it.Label, newWording(it.Text)
 		if v, ok := subjects[it.TitleKey]; ok {
 			title = QueueTitle(v.Subject)
-			if v.Held != nil && v.Held.Entry.ID == it.EntryID {
+			if v.Held != nil && (v.Held.Entry.ID == it.EntryID || v.Held.Entry.Digest == it.Digest) {
 				label = v.Held.Entry.Label()
 			}
 		}

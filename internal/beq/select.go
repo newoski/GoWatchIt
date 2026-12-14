@@ -22,6 +22,7 @@ func Select(file File, entries []Entry, s Settings, d *Decisions) Result {
 	if d == nil {
 		d = &Decisions{}
 	}
+	d = d.remap(entries)
 	if d.Override != nil && d.Override.Mode == OverrideNever {
 		return Result{Status: StatusNever, Why: "BEQ disabled for this title", Candidates: listOnly(entries)}
 	}
@@ -492,6 +493,12 @@ func judge(e *Entry, file File, codec string, fileCut, fileSoft map[string]bool,
 	// holds, most specific first
 	switch {
 	case approved:
+	case special && d.TitleBlockedKinds[HoldSpecial]:
+		return "you said no to BEQs not made for specials, for this special", false, nil, nil
+	case fit.kind == editionBlankForEdit && !cutForPlain && d.TitleBlockedKinds[HoldBlankEdition]:
+		return "you said no to BEQs without an edition, for this edition", false, nil, nil
+	case cutForPlain && d.TitleBlockedKinds[HoldCutForPlain]:
+		return "you said your file isn't that edition", false, nil, nil
 	case special:
 		hold = &Hold{Kind: HoldSpecial,
 			Text: fmt.Sprintf("Season 0 special, and this BEQ is for %s, not made for specials: use it for this special?", specialFor)}

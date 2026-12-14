@@ -540,7 +540,7 @@ func withPinned(c *ezbeq.BeqClient, entries []beq.Entry, o *beq.Override) []beq.
 		return entries
 	}
 	for i := range entries {
-		if entries[i].ID == o.EntryID {
+		if entries[i].ID == o.EntryID || (o.Digest != "" && entries[i].Digest == o.Digest) {
 			return entries
 		}
 	}
@@ -552,7 +552,7 @@ func withPinned(c *ezbeq.BeqClient, entries []beq.Entry, o *beq.Override) []beq.
 		return entries
 	}
 	for _, e := range found {
-		if e.ID == o.EntryID {
+		if e.ID == o.EntryID || (o.Digest != "" && e.Digest == o.Digest) {
 			return append(append([]beq.Entry(nil), entries...), e)
 		}
 	}

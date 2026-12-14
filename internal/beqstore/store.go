@@ -73,15 +73,82 @@ func (s *Store) migrate() error {
 	for _, q := range []string{
 		`ALTER TABLE beq_overrides ADD COLUMN entry_title TEXT`,
 		`ALTER TABLE beq_overrides ADD COLUMN note TEXT`,
+		`ALTER TABLE beq_fixes ADD COLUMN digest TEXT`,
 	} {
 		if _, err := s.db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return fmt.Errorf("beqstore: %w", err)
 		}
 	}
+	if err := s.keyByDigest(); err != nil {
+		return fmt.Errorf("beqstore: %w", err)
+	}
 	return nil
 }
 
 func now() int64 { return time.Now().Unix() }
+
+// keyByDigest tidies records saved before ezBEQ entry IDs were known to change with every catalogue update:
+// fixes get the digest of the version they were made for, and a held BEQ queued again under a new ID is merged
+// with its earlier row, keeping the decision already made (approved or blocked) over a newer "pending".
+func (s *Store) keyByDigest() error {
+	for _, q := range []string{
+		`UPDATE beq_fixes SET digest=(SELECT digest FROM beq_queue q WHERE q.entry_id=beq_fixes.entry_id ORDER BY last_seen DESC LIMIT 1)
+			WHERE COALESCE(digest,'')=''`,
+		`UPDATE beq_fixes SET digest=(SELECT digest FROM beq_decisions d WHERE d.entry_id=beq_fixes.entry_id)
+			WHERE COALESCE(digest,'')=''`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			return err
+		}
+	}
+	rows, err := s.db.Query(`SELECT entry_id,digest,title_key,status,COALESCE(last_seen,0),label FROM beq_queue
+		WHERE COALESCE(label,'')<>'' AND (digest,title_key,label) IN
+			(SELECT digest,title_key,label FROM beq_queue GROUP BY digest,title_key,label HAVING COUNT(*)>1)
+		ORDER BY digest,title_key,label,last_seen DESC`)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		id, dg, tk, status, label string
+		seen                      int64
+	}
+	groups := map[string][]row{}
+	order := []string{}
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.dg, &r.tk, &r.status, &r.seen, &r.label); err != nil {
+			rows.Close()
+			return err
+		}
+		k := r.dg + "\x00" + r.tk + "\x00" + r.label
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], r)
+	}
+	rows.Close()
+	for _, k := range order {
+		g := groups[k] // newest first
+		keep, status := g[0], g[0].status
+		if status != "approved" && status != "blocked" {
+			for _, r := range g[1:] {
+				if r.status == "approved" || r.status == "blocked" {
+					status = r.status
+					break
+				}
+			}
+		}
+		for _, r := range g[1:] {
+			if _, err := s.db.Exec(`DELETE FROM beq_queue WHERE entry_id=? AND digest=? AND title_key=?`, r.id, r.dg, r.tk); err != nil {
+				return err
+			}
+		}
+		if _, err := s.db.Exec(`UPDATE beq_queue SET status=? WHERE entry_id=? AND digest=? AND title_key=?`, status, keep.id, keep.dg, keep.tk); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // ---- small settings kept with the data (e.g. which label format saved records use) ----
 
@@ -127,6 +194,11 @@ func (s *Store) ReplaceInLabels(old, repl string) error {
 func (s *Store) Decide(e beq.Entry, approved bool, label string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// one decision per BEQ version, whatever ID ezBEQ gave it at the time
+	// (same digest and same label: one author's filter file can be listed under several tracks, each its own entry)
+	if _, err := s.db.Exec(`DELETE FROM beq_decisions WHERE digest=? AND entry_id<>? AND COALESCE(label,'')=? AND ?<>''`, e.Digest, e.ID, label, label); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`INSERT INTO beq_decisions(entry_id,digest,approved,title,label,updated_at) VALUES(?,?,?,?,?,?)
 		ON CONFLICT(entry_id) DO UPDATE SET digest=excluded.digest, approved=excluded.approved,
 		title=excluded.title, label=excluded.label, updated_at=excluded.updated_at`,
@@ -134,7 +206,8 @@ func (s *Store) Decide(e beq.Entry, approved bool, label string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE beq_queue SET status=? WHERE entry_id=? AND digest=?`, statusFor(approved), e.ID, e.Digest)
+	_, err = s.db.Exec(`UPDATE beq_queue SET status=? WHERE digest=? AND (entry_id=? OR (COALESCE(label,'')=? AND ?<>''))`,
+		statusFor(approved), e.Digest, e.ID, label, label)
 	return err
 }
 
@@ -146,13 +219,14 @@ func statusFor(approved bool) string {
 }
 
 // Undecide removes an approval or block
-func (s *Store) Undecide(entryID string) error {
+// (digest "" = by ID only; otherwise also the same BEQ version saved under an older ID)
+func (s *Store) Undecide(entryID, digest string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`DELETE FROM beq_decisions WHERE entry_id=?`, entryID); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM beq_decisions WHERE entry_id=? OR (?<>'' AND digest=?)`, entryID, digest, digest); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE beq_queue SET status='pending' WHERE entry_id=?`, entryID)
+	_, err := s.db.Exec(`UPDATE beq_queue SET status='pending' WHERE entry_id=? OR (?<>'' AND digest=?)`, entryID, digest, digest)
 	return err
 }
 
@@ -193,6 +267,7 @@ func (s *Store) DecisionRows() ([]DecisionRow, error) {
 type FixRow struct {
 	ID      int64  `json:"id"`
 	EntryID string `json:"entryId"`
+	Digest  string `json:"digest,omitempty"`
 	Kind    string `json:"kind"`
 	Value   string `json:"value"`
 	Enabled bool   `json:"enabled"`
@@ -215,8 +290,14 @@ func (s *Store) AddFix(f FixRow) (int64, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	res, err := s.db.Exec(`INSERT INTO beq_fixes(entry_id,kind,value,enabled,title,label,note,created_at) VALUES(?,?,?,?,?,?,?,?)`,
-		f.EntryID, f.Kind, f.Value, boolInt(f.Enabled), f.Title, f.Label, f.Note, now())
+	if f.Digest == "" { // the version it is for, from what GoWatchIt has seen of the entry
+		_ = s.db.QueryRow(`SELECT digest FROM beq_queue WHERE entry_id=? ORDER BY last_seen DESC LIMIT 1`, f.EntryID).Scan(&f.Digest)
+	}
+	if f.Digest == "" {
+		_ = s.db.QueryRow(`SELECT digest FROM beq_decisions WHERE entry_id=?`, f.EntryID).Scan(&f.Digest)
+	}
+	res, err := s.db.Exec(`INSERT INTO beq_fixes(entry_id,kind,value,enabled,title,label,note,created_at,digest) VALUES(?,?,?,?,?,?,?,?,?)`,
+		f.EntryID, f.Kind, f.Value, boolInt(f.Enabled), f.Title, f.Label, f.Note, now(), f.Digest)
 	if err != nil {
 		return 0, err
 	}
@@ -241,7 +322,7 @@ func (s *Store) DeleteFix(id int64) error {
 
 // Fixes lists all fixes
 func (s *Store) Fixes() ([]FixRow, error) {
-	rows, err := s.db.Query(`SELECT id,entry_id,kind,COALESCE(value,''),enabled,COALESCE(title,''),COALESCE(label,''),COALESCE(note,'')
+	rows, err := s.db.Query(`SELECT id,entry_id,kind,COALESCE(value,''),enabled,COALESCE(title,''),COALESCE(label,''),COALESCE(note,''),COALESCE(digest,'')
 		FROM beq_fixes ORDER BY title, id`)
 	if err != nil {
 		return nil, err
@@ -251,7 +332,7 @@ func (s *Store) Fixes() ([]FixRow, error) {
 	for rows.Next() {
 		var f FixRow
 		var en int
-		if err := rows.Scan(&f.ID, &f.EntryID, &f.Kind, &f.Value, &en, &f.Title, &f.Label, &f.Note); err != nil {
+		if err := rows.Scan(&f.ID, &f.EntryID, &f.Kind, &f.Value, &en, &f.Title, &f.Label, &f.Note, &f.Digest); err != nil {
 			return nil, err
 		}
 		f.Enabled = en == 1
@@ -364,25 +445,28 @@ func (s *Store) Decisions(titleKey string, threadCuts map[string][]string) (*beq
 		return nil, err
 	}
 	for _, f := range fixes {
-		d.Fixes = append(d.Fixes, beq.Fix{EntryID: f.EntryID, Kind: beq.FixKind(f.Kind), Value: f.Value, Enabled: f.Enabled})
+		d.Fixes = append(d.Fixes, beq.Fix{EntryID: f.EntryID, Digest: f.Digest, Kind: beq.FixKind(f.Kind), Value: f.Value, Enabled: f.Enabled})
 	}
 	if titleKey != "" {
 		if d.Override, err = s.Override(titleKey); err != nil {
 			return nil, err
 		}
 		d.TitleBlocks = map[string]string{}
-		rows, err := s.db.Query(`SELECT entry_id,digest FROM beq_queue WHERE title_key=? AND status='blocked' AND kind IN (?,?,?)`,
+		rows, err := s.db.Query(`SELECT entry_id,digest||char(0)||kind FROM beq_queue WHERE title_key=? AND status='blocked' AND kind IN (?,?,?)`,
 			titleKey, string(beq.HoldBlankEdition), string(beq.HoldCutForPlain), string(beq.HoldSpecial))
 		if err != nil {
 			return nil, err
 		}
+		d.TitleBlockedKinds = map[beq.HoldKind]bool{}
 		for rows.Next() {
 			var id, dg string
 			if err := rows.Scan(&id, &dg); err != nil {
 				rows.Close()
 				return nil, err
 			}
+			dg, kind, _ := strings.Cut(dg, "\x00")
 			d.TitleBlocks[id] = dg
+			d.TitleBlockedKinds[beq.HoldKind(kind)] = true
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
@@ -450,6 +534,22 @@ func (s *Store) Enqueue(q QueueItem) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ties, _ := json.Marshal(q.Ties)
+	// the same BEQ version queued for this title before under an older ezBEQ ID: carry it to the new ID
+	var oldID string
+	_ = s.db.QueryRow(`SELECT entry_id FROM beq_queue WHERE digest=? AND title_key=? AND entry_id<>? AND COALESCE(label,'')=? AND ?<>''
+		ORDER BY last_seen DESC LIMIT 1`, q.Digest, q.TitleKey, q.EntryID, q.Label, q.Label).Scan(&oldID)
+	if oldID != "" {
+		var have int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM beq_queue WHERE entry_id=? AND digest=? AND title_key=?`, q.EntryID, q.Digest, q.TitleKey).Scan(&have)
+		if have == 0 {
+			if _, err := s.db.Exec(`UPDATE beq_queue SET entry_id=? WHERE entry_id=? AND digest=? AND title_key=?`, q.EntryID, oldID, q.Digest, q.TitleKey); err != nil {
+				return false, err
+			}
+		}
+		if _, err := s.db.Exec(`DELETE FROM beq_queue WHERE digest=? AND title_key=? AND entry_id<>? AND COALESCE(label,'')=?`, q.Digest, q.TitleKey, q.EntryID, q.Label); err != nil {
+			return false, err
+		}
+	}
 	var n int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM beq_queue WHERE entry_id=? AND digest=? AND title_key=?`,
 		q.EntryID, q.Digest, q.TitleKey).Scan(&n); err != nil {

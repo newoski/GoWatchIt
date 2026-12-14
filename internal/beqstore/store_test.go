@@ -56,7 +56,7 @@ func TestQueueDecideAndDecisions(t *testing.T) {
 	if d.ByEntry["e1"].Approved {
 		t.Fatal("block did not replace approval")
 	}
-	_ = s.Undecide("e1")
+	_ = s.Undecide("e1", "")
 	d, _ = s.Decisions("", nil)
 	if _, ok := d.ByEntry["e1"]; ok {
 		t.Fatal("undecide")
@@ -156,5 +156,59 @@ func TestTitleScopedBlocksAndQueueTidying(t *testing.T) {
 	// approved/blocked items keep their status
 	if it, _ := s.QueueItemFor("lw", "d", "plex:plain"); it.Status != "blocked" {
 		t.Fatal("blocked item changed")
+	}
+}
+
+// the same held BEQ queued again under a new ezBEQ ID keeps the decision already made, and old duplicates merge
+func TestQueueFollowsDigest(t *testing.T) {
+	s := newStore(t)
+	_, _ = s.Enqueue(QueueItem{EntryID: "old_7851", Digest: "sb", TitleKey: "plex:94754", Kind: "blank_edition", Label: "mobe1969 · Atmos"})
+	if err := s.SetItemStatus("old_7851", "sb", "plex:94754", "blocked"); err != nil {
+		t.Fatal(err)
+	}
+	// the selection no longer holds it (the block follows the digest), so a re-enqueue only happens when it is
+	// asked again; either way there is one row, under the new ID
+	_, _ = s.Enqueue(QueueItem{EntryID: "new_7851", Digest: "sb", TitleKey: "plex:94754", Kind: "blank_edition", Label: "mobe1969 · Atmos"})
+	all, _ := s.Queue("")
+	n := 0
+	for _, it := range all {
+		if it.Digest == "sb" {
+			n++
+			if it.EntryID != "new_7851" {
+				t.Fatalf("row kept the old ID: %+v", it)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d rows for one BEQ, want 1", n)
+	}
+
+	// rows saved twice before this fix: merged on start, the decision kept
+	_, _ = s.db.Exec(`INSERT INTO beq_queue(entry_id,digest,title_key,status,created_at,last_seen,kind,label) VALUES
+		('a_1','dd','plex:1','blocked',1,1,'special','aron7awol · DTS-HD MA 5.1'),('b_1','dd','plex:1','pending',2,2,'special','aron7awol · DTS-HD MA 5.1')`)
+	if err := s.keyByDigest(); err != nil {
+		t.Fatal(err)
+	}
+	all, _ = s.Queue("")
+	n = 0
+	for _, it := range all {
+		if it.Digest == "dd" {
+			n++
+			if it.EntryID != "b_1" || it.Status != "blocked" {
+				t.Fatalf("merge kept %+v", it)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d rows after merge, want 1", n)
+	}
+
+	// a decision moves with the digest
+	_ = s.Decide(beq.Entry{ID: "old_9", Digest: "z"}, false, "kaelaria · Atmos")
+	_ = s.Decide(beq.Entry{ID: "new_9", Digest: "z"}, true, "kaelaria · Atmos")
+	_ = s.Decide(beq.Entry{ID: "dts_9", Digest: "z"}, false, "kaelaria · DTS-HD MA 7.1") // same file, other track: its own
+	d, _ := s.Decisions("", nil)
+	if _, ok := d.ByEntry["old_9"]; ok || !d.ByEntry["new_9"].Approved || d.ByEntry["dts_9"].Approved {
+		t.Fatalf("decisions: %+v", d.ByEntry)
 	}
 }

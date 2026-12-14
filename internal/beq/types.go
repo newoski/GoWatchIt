@@ -146,6 +146,7 @@ const (
 // Fix is a manual correction of one catalogue entry
 type Fix struct {
 	EntryID string
+	Digest  string // the version it was made for: finds the entry again when ezBEQ renumbers its catalogue
 	Kind    FixKind
 	Value   string
 	Enabled bool
@@ -186,9 +187,79 @@ type Decisions struct {
 	// TitleBlocks: entry ID -> digest blocked for this title only (a blank BEQ for this cut, a cut BEQ for this
 	// plain file): the same BEQ still loads for the film's other files
 	TitleBlocks map[string]string
+	// TitleBlockedKinds: questions answered "no" for this title (a season 0 special, a blank BEQ for this edition):
+	// every BEQ that would ask the same question for this file is turned down too, not just the one blocked
+	TitleBlockedKinds map[HoldKind]bool
 	// OwnedEditions: the editions of the user's other files of this film (same film, separate Plex items), so a
 	// file with no edition isn't asked whether it is an edition the library already has as its own file
 	OwnedEditions []string
+}
+
+// remap: ezBEQ renumbers its catalogue entries (their IDs) whenever the catalogue updates, while a BEQ's digest
+// stays the same until its author changes it. So decisions, blocks, fixes and a Manual Override saved under an
+// old ID are moved to the entry that has the same digest now; nothing else changes.
+func (d *Decisions) remap(entries []Entry) *Decisions {
+	if d == nil {
+		return nil
+	}
+	// digest -> ID now; a digest shared by several of these entries (one filter file listed under several
+	// tracks) is left out: which of them a saved choice meant isn't known
+	cur := map[string]string{}
+	shared := map[string]bool{}
+	ids := map[string]bool{}
+	for i := range entries {
+		ids[entries[i].ID] = true
+		if dg := entries[i].Digest; dg != "" {
+			if _, seen := cur[dg]; seen {
+				shared[dg] = true
+			}
+			cur[dg] = entries[i].ID
+		}
+	}
+	for dg := range shared {
+		delete(cur, dg)
+	}
+	out := *d
+	if len(d.ByEntry) > 0 {
+		out.ByEntry = make(map[string]Decision, len(d.ByEntry))
+		for id, x := range d.ByEntry {
+			out.ByEntry[id] = x
+		}
+		for id, x := range d.ByEntry {
+			if now, ok := cur[x.Digest]; ok && now != id {
+				if _, taken := d.ByEntry[now]; !taken {
+					out.ByEntry[now] = x
+				}
+			}
+		}
+	}
+	if len(d.TitleBlocks) > 0 {
+		out.TitleBlocks = make(map[string]string, len(d.TitleBlocks))
+		for id, dg := range d.TitleBlocks {
+			out.TitleBlocks[id] = dg
+			if now, ok := cur[dg]; ok {
+				out.TitleBlocks[now] = dg
+			}
+		}
+	}
+	if len(d.Fixes) > 0 {
+		out.Fixes = append([]Fix(nil), d.Fixes...)
+		for _, f := range d.Fixes {
+			if now, ok := cur[f.Digest]; ok && now != f.EntryID {
+				g := f
+				g.EntryID = now
+				out.Fixes = append(out.Fixes, g)
+			}
+		}
+	}
+	if o := d.Override; o != nil && o.Mode == OverridePin && o.EntryID != "" && !ids[o.EntryID] {
+		if now, ok := cur[o.Digest]; ok {
+			p := *o
+			p.EntryID = now
+			out.Override = &p
+		}
+	}
+	return &out
 }
 
 func (d *Decisions) decision(e *Entry) (Decision, bool) {

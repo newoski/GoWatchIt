@@ -202,7 +202,7 @@ func approveItem(st *beqstore.Store, it *beqstore.QueueItem, pickID string) erro
 	case beq.HoldBlankEdition, beq.HoldCutForPlain:
 		// "also good for this cut", not a relabel: a relabel would take the BEQ away from the plain file of the same film
 		if _, err := st.AddFix(beqstore.FixRow{
-			EntryID: it.EntryID, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
+			EntryID: it.EntryID, Digest: it.Digest, Kind: string(beq.FixAlsoCut), Value: it.RelabelTo,
 			Enabled: true, Title: it.Title, Label: it.Label, Note: "approved from the review queue",
 		}); err != nil {
 			return err
@@ -337,13 +337,13 @@ func beqUndo(c *gin.Context) {
 	case beq.HoldKind(it.Kind) == beq.HoldTie, beq.HoldKind(it.Kind) == beq.HoldUHDMix, beq.HoldKind(it.Kind) == beq.HoldBDMix:
 		for _, t := range it.Ties {
 			if err == nil {
-				err = st.Undecide(t.ID)
+				err = st.Undecide(t.ID, t.Digest)
 			}
 		}
 	case beq.HoldKind(it.Kind) == beq.HoldPinUpdated:
 		// the pin keeps the version it was moved to; set the title back to automatic on Current matches to undo it
 	default:
-		err = st.Undecide(it.EntryID)
+		err = st.Undecide(it.EntryID, it.Digest)
 	}
 	if err == nil {
 		err = st.SetItemStatus(it.EntryID, it.Digest, it.TitleKey, "pending")
@@ -488,7 +488,7 @@ func beqUndecide(c *gin.Context) {
 	if st == nil {
 		return
 	}
-	if err := st.Undecide(c.Param("entry")); err != nil {
+	if err := st.Undecide(c.Param("entry"), c.Query("digest")); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
