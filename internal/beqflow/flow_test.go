@@ -759,3 +759,37 @@ func TestSafetyNetFollowsKodiSignals(t *testing.T) {
 		t.Fatal("Kodi signals off: no safety net")
 	}
 }
+
+// El Mariachi on Owen's Tower (Dec 14): Plex picked the English AC3 2.0 dub (track 2); mobe1969's BEQ is for the
+// Spanish DTS-HD MA 2.0 original (track 1). Nothing loads, and the Matches page and the notification say which
+// track has one.
+func TestOtherTrackHasBEQ(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{
+		{ID: "em", Title: "El Mariachi", Year: 1992, Author: "mobe1969", AudioTypes: []string{"DTS-HD MA 2.0"}, Language: "Spanish", TMDB: "9367", Digest: "em1"},
+	})
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, "", func(c *models.EZBEQConfig) { c.KodiTrackLookup = false })
+	px := newFakePlex(t, plexItem{
+		key: "88", title: "El Mariachi", tmdb: "9367", res: "1080", file: "/m/El Mariachi (1993) Remux 1080p DTS-HD MA 2.0.mkv",
+		tracks: []string{
+			`codec="dca" profile="ma" channels="2" audioChannelLayout="stereo" languageCode="spa"`,
+			`codec="ac3" channels="2" audioChannelLayout="stereo" languageCode="eng" selected="1"`,
+		},
+	})
+	if err := play(t, fakePlexClient(t, px), ez, ha, "88", "9367", 1992); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, patches, _ := ez.state(); last == "em" || patches != 0 {
+		t.Fatalf("loaded a BEQ for a track that isn't playing: %s", last)
+	}
+	raw, _ := testStore.Match("plex:88")
+	var v MatchView
+	_ = json.Unmarshal(raw, &v)
+	want := "No BEQ for this track (DD 2.0). Track 1 (Spanish DTS-HD MA 2.0) has one: switch it in Plex"
+	if v.Why != want || v.AltTrack != "track 1 (Spanish DTS-HD MA 2.0)" {
+		t.Fatalf("why %q alt %q", v.Why, v.AltTrack)
+	}
+	if m := ha.messages(); len(m) != 1 || m[0] != `{"message":"BEQ available for track 1 (Spanish DTS-HD MA 2.0)","data":{"displaytime":15000}}` {
+		t.Fatalf("notification: %v", m)
+	}
+}

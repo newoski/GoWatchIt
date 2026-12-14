@@ -51,18 +51,28 @@ type Subject struct {
 	FileName  string   `json:"fileName"`
 	Path      string   `json:"path"` // the file's full path, as Plex has it
 	kodiIndex int
+	others    []otherTrack // the file's other audio tracks: one may have a BEQ when the playing one has none
 	kodi      *kodi.Client // Kodi's track maps to Plex's: switches can be followed
 	kodiWatch *kodi.Client // Kodi answered for this file: watch it for a missed resume/stop
 }
 
+// otherTrack is one of the file's audio tracks that isn't playing
+type otherTrack struct {
+	Position int    // 0-based, as Plex and Kodi count
+	Label    string // "Spanish DTS-HD MA 2.0"
+	File     beq.File
+}
+
 // MatchView is what the "Current matches" page shows for a title
 type MatchView struct {
-	Subject    Subject         `json:"subject"`
-	Status     beq.Status      `json:"status"`
-	Chosen     *beq.Entry      `json:"chosen,omitempty"`
-	ChosenText string          `json:"chosenText"`
-	Codec      string          `json:"codec"`
-	Why        string          `json:"why"`
+	Subject    Subject    `json:"subject"`
+	Status     beq.Status `json:"status"`
+	Chosen     *beq.Entry `json:"chosen,omitempty"`
+	ChosenText string     `json:"chosenText"`
+	Codec      string     `json:"codec"`
+	Why        string     `json:"why"`
+	// AltTrack: no BEQ for the playing track, but one for another track of the file ("track 1 (Spanish DTS-HD MA 2.0)")
+	AltTrack   string          `json:"altTrack,omitempty"`
 	Held       *beq.Candidate  `json:"held,omitempty"`
 	Ties       []beq.Entry     `json:"ties,omitempty"`
 	Candidates []beq.Candidate `json:"candidates"`
@@ -138,6 +148,21 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 		}
 	}
 	describeTrack(&s, track, found, cfg, ctx)
+	for _, t := range tracks {
+		if found && t.Position == track.Position {
+			continue
+		}
+		o := Subject{File: s.File}
+		describeTrack(&o, t, true, cfg, ctx)
+		if o.File.Codec == "" {
+			continue // the original logic's guesses aren't firm enough to point at another track
+		}
+		lang := "Unknown language"
+		if l := plex.Languages(t.LanguageCode); len(l) > 0 {
+			lang = l[0]
+		}
+		s.others = append(s.others, otherTrack{Position: t.Position, Label: lang + " " + o.File.Codec, File: o.File})
+	}
 	s.File.Resolution = plex.Resolution(v.Media.VideoResolution)
 	s.File.Edition = plex.EditionOf(mc)
 	s.File.FileName = s.FileName
@@ -628,6 +653,19 @@ func Evaluate(c *ezbeq.BeqClient, st *beqstore.Store, cfg models.EZBEQConfig, s 
 	if r.Chosen != nil {
 		v.ChosenText = r.Chosen.LabelAmong(entries)
 	}
+	if r.Status == beq.StatusNoMatch {
+		// another track of the same file may have a BEQ (El Mariachi: Plex plays the English dub, the BEQ is for
+		// the Spanish original): say so, so the track can be switched in Plex. Nothing is loaded from it.
+		for _, o := range s.others {
+			f := s.File
+			f.Codec, f.CodecAlternatives, f.Languages = o.File.Codec, o.File.CodecAlternatives, o.File.Languages
+			if alt := beq.Select(f, entries, Settings(cfg), d); alt.Status == beq.StatusLoads {
+				v.AltTrack = fmt.Sprintf("track %d (%s)", o.Position+1, o.Label)
+				v.Why = fmt.Sprintf("%s. Track %d (%s) has one: switch it in Plex", strings.TrimSuffix(r.Why, "."), o.Position+1, o.Label)
+				break
+			}
+		}
+	}
 	stripFilters(&v)
 	return v, nil
 }
@@ -920,7 +958,12 @@ func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homea
 		// every play, as asked: the queue item stays until it's approved or blocked
 		notify(log, ha, cfg.NotifyOnLoad, heldMsg)
 	default: // no match, never
-		if beqClient.IsProfileLoaded() {
+		if v.AltTrack != "" {
+			if beqClient.IsProfileLoaded() {
+				unload(log, beqClient, req)
+			}
+			notify(log, ha, cfg.NotifyOnLoad || cfg.NotifyOnUnLoad, altTrackMsg(v.AltTrack))
+		} else if beqClient.IsProfileLoaded() {
 			unload(log, beqClient, req)
 			notify(log, ha, cfg.NotifyOnUnLoad, unloadedMsg(notifyName(s), v.Why))
 		}
@@ -939,6 +982,9 @@ func notifyName(s Subject) string {
 func loadedMsg(title, chosen string) string { return "BEQ loaded: " + title + " · " + chosen }
 
 func unloadedMsg(title, why string) string { return "BEQ unloaded: " + title + " · " + why }
+
+// altTrackMsg: no BEQ for the playing track, one for another track of the file
+func altTrackMsg(alt string) string { return "BEQ available for " + alt }
 
 // heldMsg: short on purpose; the Active page shows what's held and why
 const heldMsg = "BEQ Held for Review"
