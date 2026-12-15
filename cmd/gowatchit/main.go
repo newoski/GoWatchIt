@@ -158,6 +158,7 @@ func main() {
 		// saved records written before the current label wording: rewritten once
 		go beqflow.RefreshSaved(beqstore.Get())
 		go beqflow.LoadCatalogueWarnings(ctx, beqstore.Get())
+		go beqflow.RunAutoScan(ctx)
 		// init the router
 		port := "9999"
 		log.Debug("Listening on port", slog.String("port", port))

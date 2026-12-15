@@ -77,7 +77,9 @@ type EZBEQConfig struct {
 	// libraries the "Scan whole library" button checks (comma separated Plex library names; blank = all movie
 	// libraries / all TV libraries; "none" skips that kind)
 	ScanMovieLibraries string `json:"scanmovielibraries" db:"scan_movie_libraries" default:"''"`
-	ScanTVLibraries    string `json:"scantvlibraries" db:"scan_tv_libraries" default:"''"`
+	// AutoScanTime: "HH:MM" (24-hour, local time) to scan the library daily; "" or "off" = never
+	AutoScanTime    string `json:"autoscantime" db:"auto_scan_time" default:"'04:00'"`
+	ScanTVLibraries string `json:"scantvlibraries" db:"scan_tv_libraries" default:"''"`
 	// Media folders: what the folders hold, "path = movies | tv | both", separated by ";" or new lines.
 	// Folders not listed: Plex TV libraries hold episodes; anything else is decided per file (as "both").
 	MediaFolders string `json:"mediafolders" db:"media_folders" default:"''"`

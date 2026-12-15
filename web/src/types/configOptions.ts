@@ -185,6 +185,20 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 group: 'Kodi'
             },
             {
+                key: 'autoscantime',
+                label: 'Scan Library Automatically',
+                description: 'Scans the library once a day at this time, so new BEQs show on the Matches page, and ones that need a decision wait in the Review Queue, before you press play. If something is playing then, it waits until playback stops.',
+                type: 'select',
+                options: [{ label: 'Off', value: 'off' }, ...Array.from({ length: 48 }, (_, i) => {
+                    const h = Math.floor(i / 2), m = i % 2 ? '30' : '00';
+                    const value = `${String(h).padStart(2, '0')}:${m}`;
+                    const label = `${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
+                    return { label, value };
+                })],
+                section: 'ezbeq',
+                group: 'Library Scan'
+            },
+            {
                 key: 'scanmovielibraries',
                 label: 'Movie Libraries',
                 description: 'Plex movie libraries the "Scan whole library" button checks.',

@@ -272,6 +272,8 @@ export default function BeqMatches() {
                         {scan?.error ? ` · ${scan.error}` : ''}
                         {scan?.newHolds ? ` · ${scan.newHolds} new in the review queue` : ''}
                         {scan?.removed ? ` · ${scan.removed} removed (no longer in Plex)` : ''}
+                        {scan?.autoWaiting ? ' · Daily scan due: waiting for playback to stop'
+                            : scan?.nextAuto ? ` · Next scan: ${new Date(scan.nextAuto * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ' · Daily scan off'}
                     </span>
                 </CardContent>
             </Card>

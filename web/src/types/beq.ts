@@ -112,6 +112,8 @@ export interface ScanStatus {
     error: string;
     counts: Record<string, number>;
     newHolds: number;
+    nextAuto?: number;
+    autoWaiting?: boolean;
     removed?: number;
 }
 

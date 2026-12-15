@@ -29,6 +29,9 @@ type ScanStatus struct {
 	Counts   map[string]int `json:"counts"`
 	NewHolds int            `json:"newHolds"`
 	Removed  int            `json:"removed"` // saved titles Plex no longer has (deleted, or re-added under a new ID)
+	// the daily scan: when it runs next (unix seconds, 0 = off), and whether it is due but waiting for playback to stop
+	NextAuto    int64 `json:"nextAuto"`
+	AutoWaiting bool  `json:"autoWaiting"`
 }
 
 var (
@@ -39,12 +42,14 @@ var (
 // ScanState returns the current or last scan's status
 func ScanState() ScanStatus {
 	scanMu.Lock()
-	defer scanMu.Unlock()
 	s := scan
 	s.Counts = map[string]int{}
 	for k, v := range scan.Counts {
 		s.Counts[k] = v
 	}
+	scanMu.Unlock()
+	// after scanMu is released: the daily scan's tick holds autoMu while it takes scanMu (StartScan)
+	s.NextAuto, s.AutoWaiting = AutoScanState()
 	return s
 }
 
