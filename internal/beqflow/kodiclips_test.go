@@ -23,6 +23,7 @@ func TestParseClipName(t *testing.T) {
 		{"_BEQ_Blade Runner 2049 (2017) 1h12m.mkv", "Blade Runner 2049", 2017, "", true},
 		{"14 - Mission Impossible - Fallout (2018) - 1h05m.mkv", "Mission Impossible - Fallout", 2018, "", true},
 		{"Batman v Superman (2016) {edition-Ultimate Edition} - 2h10m.mkv", "Batman v Superman", 2016, "Ultimate Edition", true},
+		{"Batman v Superman Dawn of Justice (2016) (Ultimate Edition) - 2h10m.mkv", "Batman v Superman Dawn of Justice", 2016, "Ultimate Edition", true},
 		{"PHM02_28-58s_v1.mkv", "", 0, "", false},
 	}
 	for _, c := range cases {
@@ -95,6 +96,31 @@ func TestPickFilm(t *testing.T) {
 	check("Batman v Superman Dawn of Justice", 2016, "Director's Cut", "")
 	check("Dune", 2021, "", "6") // movies only, not the clip or an episode
 	check("Unknown Film", 2001, "", "")
+	// Owen's real titles vs file names (from the Dec 27 library)
+	real := []fileItem{
+		{"10", KindMovie, "13 Hours", 2016, "13 Hours The Secret Soldiers of Benghazi (2016) Remux 2160p HDR TrueHD Atmos 7.1.mkv"},
+		{"11", KindMovie, "F1: The Movie", 2025, "F1 (2025) Remux 2160p HDR TrueHD Atmos 7.1.mkv"},
+		{"12", KindMovie, "Furiosa: A Mad Max Saga", 2024, "Furiosa A Mad Max Saga (2024) Remux 2160p HDR TrueHD Atmos 7.1.mkv"},
+		{"13", KindMovie, "Batman v Superman: Dawn of Justice (Ultimate Edition)", 2016, "Batman v Superman Dawn of Justice (2016) {edition-Ultimate Edition} Remux 2160p HDR TrueHD Atmos 7.1.mkv"},
+		{"14", KindMovie, "Godzilla", 2014, "Godzilla (2014) Remux.mkv"},
+		{"15", KindMovie, "Godzilla x Kong: The New Empire", 2024, "Godzilla x Kong The New Empire (2024).mkv"},
+		{"16", KindMovie, "Godzilla Minus One", 2023, "Godzilla Minus One (2023).mkv"},
+	}
+	for _, c := range []struct {
+		name, want string
+	}{
+		{"01 - 13 Hours The Secret Soldiers of Benghazi (2016) - 1h59m.mkv", "10"},
+		{"F1 (2025) - 0h40m.mkv", "11"},
+		{"Furiosa (2024) - 1h30m.mkv", "12"},
+		{"Batman v Superman Dawn of Justice (2016) (Ultimate Edition) - 2h10m.mkv", "13"},
+		{"Godzilla (2014) - 1h40m.mkv", "14"},
+	} {
+		title, year, ed, _ := parseClipName(c.name)
+		it, ok := pickFilm(real, title, year, ed)
+		if !ok || it.RatingKey != c.want {
+			t.Errorf("%s: got %v %q, want %s", c.name, ok, it.RatingKey, c.want)
+		}
+	}
 }
 
 func TestClipCountsAsKodisFile(t *testing.T) {

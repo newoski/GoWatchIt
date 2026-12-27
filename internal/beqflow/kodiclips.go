@@ -62,9 +62,10 @@ func isKodiClip(file, folders string) bool {
 }
 
 var (
-	clipTitleYear = regexp.MustCompile(`^(.*?)[\s._-]*\((\d{4})\)`)
-	clipEdition   = regexp.MustCompile(`(?i)\{edition-([^}]+)\}`)
-	clipNumbering = regexp.MustCompile(`^\d{1,4}\s*[-.)]\s+`)
+	clipTitleYear    = regexp.MustCompile(`^(.*?)[\s._-]*\((\d{4})\)`)
+	clipEdition      = regexp.MustCompile(`(?i)\{edition-([^}]+)\}`)
+	clipNumbering    = regexp.MustCompile(`^\d{1,4}\s*[-.)]\s+`)
+	clipParenEdition = regexp.MustCompile(`^\s*\(([^()]*[A-Za-z][^()]*)\)`)
 )
 
 // parseClipName reads "Title (Year)" and an optional {edition-...} from a clip's file name:
@@ -81,6 +82,12 @@ func parseClipName(name string) (title string, year int, edition string, ok bool
 	m := clipTitleYear.FindStringSubmatch(b)
 	if m == nil {
 		return "", 0, edition, false
+	}
+	if edition == "" {
+		// "Batman v Superman Dawn of Justice (2016) (Ultimate Edition)": a bracket right after the year names the edition
+		if e := clipParenEdition.FindStringSubmatch(b[len(m[0]):]); e != nil {
+			edition = strings.TrimSpace(e[1])
+		}
 	}
 	title = strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(m[1]))
 	year, _ = strconv.Atoi(m[2])
@@ -105,11 +112,40 @@ func pickFilm(items []fileItem, title string, year int, edition string) (fileIte
 	if nt == "" {
 		return fileItem{}, false
 	}
+	// a film is known by its Plex title and by the "Title (Year)" its file name starts with (the samples are named
+	// after the files: "13 Hours The Secret Soldiers of Benghazi (2016)" is Plex's "13 Hours")
+	type known struct {
+		it    fileItem
+		names []string
+		year  int
+	}
+	var movies []known
+	for _, it := range items {
+		if it.Kind != KindMovie {
+			continue
+		}
+		k := known{it: it, names: []string{clipNorm(it.Title)}, year: it.Year}
+		if t, y, _, ok := parseClipName(it.FileName); ok {
+			k.names = append(k.names, clipNorm(t))
+			if k.year == 0 {
+				k.year = y
+			}
+		}
+		movies = append(movies, k)
+	}
+	has := func(k known, match func(string) bool) bool {
+		for _, n := range k.names {
+			if n != "" && match(n) {
+				return true
+			}
+		}
+		return false
+	}
 	var cands []fileItem
 	for _, off := range []int{0, 1, -1} {
-		for _, it := range items {
-			if it.Kind == KindMovie && it.Year == year+off && clipNorm(it.Title) == nt {
-				cands = append(cands, it)
+		for _, k := range movies {
+			if k.year == year+off && has(k, func(n string) bool { return n == nt }) {
+				cands = append(cands, k.it)
 			}
 		}
 		if len(cands) > 0 {
@@ -117,7 +153,17 @@ func pickFilm(items []fileItem, title string, year int, edition string) (fileIte
 		}
 	}
 	if len(cands) == 0 {
-		return fileItem{}, false
+		// a shortened title ("Furiosa" for "Furiosa: A Mad Max Saga"): only when exactly one film of that year starts with it
+		seen := map[string]bool{}
+		for _, k := range movies {
+			if k.year == year && has(k, func(n string) bool { return strings.HasPrefix(n, nt) }) {
+				cands = append(cands, k.it)
+				seen[clipNorm(k.it.Title)] = true
+			}
+		}
+		if len(seen) != 1 {
+			return fileItem{}, false
+		}
 	}
 	sort.Slice(cands, func(i, j int) bool { return cands[i].FileName < cands[j].FileName })
 	tagOf := func(it fileItem) string {
