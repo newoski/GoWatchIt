@@ -105,11 +105,13 @@ type fileItem struct {
 	Kind      string
 	Title     string
 	Year      int
+	FileName  string
 }
 
 type fileIndex struct {
 	mu    sync.Mutex
 	byKey map[string]fileItem
+	items []fileItem // every item, for finding a film by title and year (Kodi clips)
 	built time.Time
 }
 
@@ -127,12 +129,22 @@ func (f *fileIndex) lookup(st *beqstore.Store, name string) (fileItem, bool) {
 	if st == nil || time.Since(f.built) < time.Minute {
 		return fileItem{}, false
 	}
+	if !f.rebuild(st) {
+		return fileItem{}, false
+	}
+	it, ok := f.byKey[key]
+	return it, ok
+}
+
+// rebuild reads the index from the stored matches (the caller holds f.mu)
+func (f *fileIndex) rebuild(st *beqstore.Store) bool {
 	f.built = time.Now()
 	rows, err := st.Matches()
 	if err != nil {
-		return fileItem{}, false
+		return false
 	}
 	idx := make(map[string]fileItem, len(rows))
+	items := make([]fileItem, 0, len(rows))
 	for _, raw := range rows {
 		var m struct {
 			Subject struct {
@@ -151,13 +163,14 @@ func (f *fileIndex) lookup(st *beqstore.Store, name string) (fileItem, bool) {
 		if name == "" {
 			name = baseName(m.Subject.Path)
 		}
+		it := fileItem{m.Subject.RatingKey, m.Subject.Kind, m.Subject.Title, m.Subject.Year, name}
+		items = append(items, it)
 		if name != "" {
-			idx[strings.ToLower(name)] = fileItem{m.Subject.RatingKey, m.Subject.Kind, m.Subject.Title, m.Subject.Year}
+			idx[strings.ToLower(name)] = it
 		}
 	}
-	f.byKey = idx
-	it, ok := idx[key]
-	return it, ok
+	f.byKey, f.items = idx, items
+	return true
 }
 
 // kodiFileName: the file name of what Kodi plays ("" for streams and add-on paths without a file)
@@ -265,6 +278,14 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 		}
 		lastFile = p.File
 		ev, ok := fastStartEvent(beqstore.Get(), p.File, kodiHost(kc))
+		if !ok && isKodiClip(p.File, cfg.KodiClipFolders) {
+			ev, ok = clipEvent(beqstore.Get(), p.File, kodiHost(kc))
+			if !ok {
+				log.Warn("Kodi is playing a clip, but no film in the library matches the \"Title (Year)\" in its name", slog.String("file", p.File))
+				continue
+			}
+			log.Info("Kodi is playing a clip: loading its film's BEQ", slog.String("film", ev.Metadata.Title), slog.String("kodi_file", p.File))
+		}
 		if !ok {
 			log.Debug("Kodi started a file GoWatchIt can't match to a Plex item yet; waiting for Plex's webhook", slog.String("file", p.File))
 			continue

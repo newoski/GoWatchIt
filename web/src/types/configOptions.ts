@@ -115,6 +115,15 @@ export const CONFIG_SCHEMA: ConfigSection[] = [
                 group: 'Kodi'
             },
             {
+                key: 'kodiclipfolders',
+                label: 'Clip Folders',
+                description: 'Clips Kodi plays straight from these folders (not in Plex), like your bass test samples, load the BEQ their film uses. The film comes from the "Title (Year)" in the file name. Folder names, separated by commas. Files whose name starts with _BEQ_ count too, wherever they are. Needs Use Kodi Playback Signals.',
+                type: 'text',
+                defaultValue: '_Samples',
+                section: 'ezbeq',
+                group: 'Kodi'
+            },
+            {
                 key: 'koditracklookup',
                 label: 'Ask Kodi Which Track Is Playing',
                 description: 'With PlexKodiConnect, Plex doesn\'t know which audio track Kodi picked. Off = use the track Plex has stored.',

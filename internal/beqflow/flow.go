@@ -129,7 +129,7 @@ func Describe(ctx context.Context, pc *plex.PlexClient, mc *models.MediaContaine
 			case err != nil:
 				s.TrackFrom = "plex (kodi did not answer)"
 				log.Warn("Kodi track lookup failed, using Plex's stored track", slog.Any("error", err))
-			case !sameFile(p.File, v.RatingKey, v.Media.Part.File):
+			case !sameFile(p.File, v.RatingKey, v.Media.Part.File) && !clipPlaying(ctx, p.File):
 				s.TrackFrom = "plex (kodi is playing a different file)"
 				log.Warn("Kodi is playing a different file, using Plex's stored track", slog.String("kodi_file", p.File),
 					slog.String("plex_file", v.Media.Part.File))
@@ -865,6 +865,9 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 		log.Info("Plex's play webhook for a title already started from Kodi's play signal: nothing more to do",
 			slog.String("title", event.Metadata.Title))
 		return nil
+	}
+	if event.KodiClip {
+		ctx = withClipFile(ctx, event.KodiFile)
 	}
 	StopWatching()
 	applyMu.Lock()

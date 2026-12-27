@@ -49,6 +49,9 @@ type Event struct {
 	EventType   EventType   `json:"event_type"`
 	// FastStart: made by GoWatchIt from Kodi's play signal, ahead of Plex's play webhook
 	FastStart bool `json:"fast_start,omitempty"`
+	// KodiClip: the file Kodi plays (KodiFile) is a clip of this title, not in Plex (a bass test sample)
+	KodiClip bool   `json:"kodi_clip,omitempty"`
+	KodiFile string `json:"kodi_file,omitempty"`
 }
 
 type EventType string

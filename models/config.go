@@ -61,6 +61,9 @@ type EZBEQConfig struct {
 	// "Use Kodi Playback Signals": start the BEQ as soon as Kodi starts a film (about 7 s before Plex's play
 	// webhook), and the Kodi backstop above (which stays on unless switched off in the database)
 	KodiFastStart bool `json:"kodifaststart" db:"kodi_fast_start" default:"1"`
+	// clips Kodi plays straight from these folders (folder names, separated by commas) load their film's BEQ; so do
+	// files whose name starts with _BEQ_. The film is the "Title (Year)" in the file name.
+	KodiClipFolders string `json:"kodiclipfolders" db:"kodi_clip_folders" default:"'_Samples'"`
 	// web UI: show the Dashboard page
 	ShowDashboard bool   `json:"showdashboard" db:"show_dashboard" default:"1"`
 	KodiURL       string `json:"kodiurl" db:"kodi_url" default:"''"` // empty: the Plex player's address, port 8080
