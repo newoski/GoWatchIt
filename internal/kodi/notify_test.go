@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestListenForPlay(t *testing.T) {
+func TestListenForPlayer(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,11 @@ func TestListenForPlay(t *testing.T) {
 	var n atomic.Int32
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	err = c.ListenForPlay(ctx, port, func() { n.Add(1) })
+	err = c.ListenForPlayer(ctx, port, func(note string) {
+		if note == NotePlay || note == NoteAVStart {
+			n.Add(1)
+		}
+	})
 	if err == nil {
 		t.Fatal("expected the dropped connection to end the listen")
 	}
@@ -54,7 +58,7 @@ func TestListenForPlay(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	go func() { time.Sleep(50 * time.Millisecond); cancel2() }()
 	start := time.Now()
-	_ = c.ListenForPlay(ctx2, port2, func() {})
+	_ = c.ListenForPlayer(ctx2, port2, func(string) {})
 	if time.Since(start) > 500*time.Millisecond {
 		t.Fatal("cancel didn't stop the listen")
 	}

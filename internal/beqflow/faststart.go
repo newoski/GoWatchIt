@@ -282,15 +282,22 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 				log.Warn("Kodi is playing a clip, but no film in the library matches the \"Title (Year)\" in its name", slog.String("file", p.File))
 				return true
 			}
-			log.Info("Kodi is playing a clip: loading its film's BEQ", slog.String("film", ev.Metadata.Title), slog.String("kodi_file", p.File))
 		}
 		if !ok {
 			log.Debug("Kodi started a file GoWatchIt can't match to a Plex item yet; waiting for Plex's webhook", slog.String("file", p.File))
 			return true
 		}
 		rk := ratingKeyOfKey(ev.Metadata.Key)
+		if ev.KodiClip {
+			// a clip isn't in Plex: no webhook will come to pair with, so nothing is marked or waited for (a mark
+			// would make the film itself, played next, look like this play)
+			log.Info("Kodi started a clip: choosing its film's BEQ now", slog.String("plex_item", rk),
+				slog.String("title", ev.Metadata.Title), slog.String("kodi_file", p.File))
+			enqueue(ev)
+			return true
+		}
 		playMu.Lock()
-		already := lastPlay != nil && lastPlay.subject.RatingKey == rk && time.Since(lastPlay.at) < 30*time.Second
+		already := lastPlay != nil && !lastPlay.clip && lastPlay.subject.RatingKey == rk && time.Since(lastPlay.at) < 30*time.Second
 		playMu.Unlock()
 		if already || startedFromKodi(rk) {
 			return true // Plex's webhook got there first, or this play was already started
@@ -349,10 +356,16 @@ func listenKodiPlay(ctx context.Context, wake chan<- struct{}) {
 		fastMu.Unlock()
 		if kc := kodiClient(cfg, player); kc != nil && cfg.Enabled && cfg.KodiTrackLookup && cfg.KodiFastStart {
 			began := time.Now()
-			err := kc.ListenForPlay(ctx, kodiNotifyPort, func() {
-				select {
-				case wake <- struct{}{}:
-				default:
+			err := kc.ListenForPlayer(ctx, kodiNotifyPort, func(note string) {
+				switch note {
+				case kodi.NotePlay, kodi.NoteAVStart:
+					select {
+					case wake <- struct{}{}:
+					default:
+					}
+					go clipNote(note)
+				case kodi.NotePause, kodi.NoteResume, kodi.NoteStop:
+					go clipNote(note)
 				}
 			})
 			if ctx.Err() != nil {

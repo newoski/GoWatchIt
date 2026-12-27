@@ -8,6 +8,7 @@ import (
 
 	"github.com/iloveicedgreentea/go-plex/internal/beq"
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/kodi"
 	"github.com/iloveicedgreentea/go-plex/models"
 )
 
@@ -209,8 +210,57 @@ func TestKodiClipLoadsFilmBEQ(t *testing.T) {
 	if ps == nil || ps.subject.TrackFrom != "kodi" {
 		t.Fatalf("Kodi's track for the clip should count: %+v", ps)
 	}
-	onKodiStop(nil) // the clip ends: Plex never sends a stop, the backstop unloads
+	// Kodi's notifications act at once for a clip: pause unloads, resume reloads, stop unloads
+	clipNote(kodi.NotePause)
+	if last, _, _, _ := ez.state(); last != "Empty" {
+		t.Fatalf("after Kodi paused the clip: %s", last)
+	}
+	n := len(ha.messages())
+	clipNote(kodi.NotePause) // a second pause note (or the watch's own) doesn't unload or notify again
+	if len(ha.messages()) != n {
+		t.Fatalf("second pause notified again: %v", ha.messages())
+	}
+	clipNote(kodi.NoteResume)
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("after Kodi resumed the clip: %s", last)
+	}
+	clipNote(kodi.NoteStop)
 	if last, _, _, _ := ez.state(); last != "Empty" {
 		t.Fatalf("after the clip stopped: %s", last)
+	}
+	playMu.Lock()
+	gone := lastPlay == nil
+	playMu.Unlock()
+	if !gone {
+		t.Fatal("the clip's play is still current after its stop")
+	}
+}
+
+// a Plex title ignores Kodi's notifications here: Plex's webhooks (and the backstop behind them) handle it
+func TestClipNotesLeavePlexTitlesAlone(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{
+		{ID: "aron", Title: "Black Panther: Wakanda Forever", Year: 2022, Author: "aron7awol", AudioTypes: []string{"Atmos"}, TMDB: "505642", Digest: "a"},
+	})
+	k := newFakeKodi(t, 1, 2)
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiBackstop, c.KodiFastStart = true, true })
+	px := newFakePlex(t, plexItem{key: "12339", title: "Black Panther: Wakanda Forever", tmdb: "505642", res: "4k",
+		file: "/Tower/Movies/Black Panther Wakanda Forever (2022) Remux 2160p HDR AC3 2.0.mkv", tracks: []string{stereo, atmos}})
+	pc := fakePlexClient(t, px)
+	defer StopWatching()
+	// straight after a clip of the same film (TestKodiClipLoadsFilmBEQ): the film itself still loads
+	if startedFromKodi("12339") {
+		t.Fatal("a clip marked its film as already started from Kodi")
+	}
+	if err := play(t, pc, ez, ha, "12339", "505642", 2022); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("play didn't load: %s", last)
+	}
+	clipNote(kodi.NoteStop)
+	clipNote(kodi.NotePause)
+	if last, _, _, _ := ez.state(); last != "aron" {
+		t.Fatalf("a Plex title was unloaded by Kodi's note: %s", last)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/iloveicedgreentea/go-plex/internal/beqstore"
+	"github.com/iloveicedgreentea/go-plex/internal/kodi"
 	"github.com/iloveicedgreentea/go-plex/models"
 )
 
@@ -216,4 +217,32 @@ func withClipFile(ctx context.Context, file string) context.Context {
 func clipPlaying(ctx context.Context, kodiFile string) bool {
 	f, _ := ctx.Value(clipFileKey{}).(string)
 	return f != "" && f == kodiFile
+}
+
+// clipNote acts on Kodi's pause, resume and stop notifications straight away while a clip plays. A clip isn't in
+// Plex, so no Plex webhook will ever come and there's nothing to wait for (a Plex title keeps following Plex's
+// webhooks, with the Kodi backstop behind them).
+func clipNote(note string) {
+	playMu.Lock()
+	ps := lastPlay
+	clip, paused := ps != nil && ps.clip, ps != nil && ps.paused
+	playMu.Unlock()
+	if !clip {
+		return
+	}
+	switch note {
+	case kodi.NoteStop:
+		onKodiStop(ps)
+		StopWatching()
+	case kodi.NotePause:
+		if !paused {
+			watcher.SetPaused(true) // the watch then reports a resume, not a pause, if a notification is missed
+			onKodiPause(ps)
+		}
+	case kodi.NoteResume:
+		if paused {
+			watcher.SetPaused(false)
+			reapply(ps, ps.subject.kodiIndex, true)
+		}
+	}
 }

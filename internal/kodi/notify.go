@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -13,12 +14,19 @@ import (
 // notifications there (Player.OnPlay, ...) the moment they happen, so playback is known without asking
 const NotifyPort = "9090"
 
-// playNotes are the notifications that mean "a file just started"
-var playNotes = map[string]bool{"Player.OnPlay": true, "Player.OnAVStart": true, "Player.OnAVChange": true}
+// Kodi's player notifications
+const (
+	NotePlay    = "Player.OnPlay"
+	NoteAVStart = "Player.OnAVStart"
+	NotePause   = "Player.OnPause"
+	NoteResume  = "Player.OnResume"
+	NoteStop    = "Player.OnStop"
+)
 
-// ListenForPlay connects to Kodi's notification port and calls onPlay for each "started playing" notification,
-// until ctx ends or the connection drops (the error says which). onPlay must not block.
-func (c *Client) ListenForPlay(ctx context.Context, port string, onPlay func()) error {
+// ListenForPlayer connects to Kodi's notification port and calls on with each player notification's name
+// (Player.OnPlay, Player.OnPause, Player.OnStop, ...), until ctx ends or the connection drops (the error says
+// which). on must not block.
+func (c *Client) ListenForPlayer(ctx context.Context, port string, on func(note string)) error {
 	if port == "" {
 		port = NotifyPort
 	}
@@ -45,8 +53,8 @@ func (c *Client) ListenForPlay(ctx context.Context, port string, onPlay func()) 
 			}
 			return err
 		}
-		if playNotes[m.Method] {
-			onPlay()
+		if strings.HasPrefix(m.Method, "Player.") {
+			on(m.Method)
 		}
 	}
 }

@@ -784,6 +784,7 @@ type playState struct {
 	mc      models.MediaContainer
 	req     models.BeqSearchRequest
 	paused  bool // paused in Plex or Kodi: an approval loads on resume, not straight away
+	clip    bool // a Kodi clip (not in Plex): Kodi's notifications pause, resume and stop it
 }
 
 // StopWatching ends the watch on Kodi (stop, a new title)
@@ -942,7 +943,7 @@ func Play(ctx context.Context, event *models.Event, pc *plex.PlexClient, beqClie
 	err = apply(ctx, s, beqClient, ha, req, cfg, "playback")
 
 	playMu.Lock()
-	ps := &playState{at: time.Now(), subject: s, mc: mc, req: *req}
+	ps := &playState{at: time.Now(), subject: s, mc: mc, req: *req, clip: event.KodiClip}
 	lastPlay = ps
 	playMu.Unlock()
 
@@ -1168,8 +1169,12 @@ func onKodiPause(want *playState) {
 		return
 	}
 	playMu.Lock()
+	already := p.paused
 	p.paused = true
 	playMu.Unlock()
+	if already {
+		return // already unloaded for this pause (Kodi's notification came first)
+	}
 	log.Warn("Kodi paused but Plex sent no pause: unloading", slog.String("title", p.subject.Title))
 	if beqClient.IsProfileLoaded() {
 		req := p.req
