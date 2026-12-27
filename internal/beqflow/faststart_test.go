@@ -2,6 +2,7 @@ package beqflow
 
 import (
 	"context"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -229,5 +230,101 @@ func TestKodiFileNameKeepsHashAndPercent(t *testing.T) {
 		if got := kodiFileName(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Kodi announces a play on its notification port: the BEQ starts right away, not at the next once-a-second check
+func TestKodiPlayNotificationWakesFastStart(t *testing.T) {
+	ez := newFakeEz(t, nil)
+	k := newFakeKodi(t, 0, 1)
+	ha := newFakeHA(t)
+	saveConfig(t, ez, ha, k.srv.URL, func(c *models.EZBEQConfig) { c.KodiFastStart = true })
+	st := beqstore.Get()
+	record(st, MatchView{Subject: Subject{TitleKey: "plex:10598", RatingKey: "10598", Title: "13 Hours", Year: 2016, Kind: KindMovie,
+		FileName: "13 Hours The Secret Soldiers of Benghazi (2016) Remux 2160p HDR TrueHD Atmos 7.1.mkv"}, Status: beq.StatusLoads, CheckedAt: time.Now().Unix()})
+	files = fileIndex{}
+	forgetFastStarts()
+	playMu.Lock()
+	lastPlay = nil
+	playMu.Unlock()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	conns := make(chan net.Conn, 1)
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			conns <- c
+		}
+	}()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	oldEvery, oldPort := fastStartEvery, kodiNotifyPort
+	fastStartEvery, kodiNotifyPort = time.Hour, port // only the notification can start it
+	defer func() { fastStartEvery, kodiNotifyPort = oldEvery, oldPort }()
+
+	var mu sync.Mutex
+	var got []models.Event
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	go func() {
+		RunFastStart(ctx, func(e models.Event) { mu.Lock(); got = append(got, e); mu.Unlock() })
+		close(done)
+	}()
+	var c net.Conn
+	select {
+	case c = <-conns:
+	case <-time.After(2 * time.Second):
+		t.Fatal("GoWatchIt didn't connect to Kodi's notification port")
+	}
+	defer c.Close()
+	k.file.Store("nfs://Tower/mnt/user/Movies/13 Hours (2016)/13 Hours The Secret Soldiers of Benghazi (2016) Remux 2160p HDR TrueHD Atmos 7.1.mkv")
+	k.idle.Store(false)
+	sent := time.Now()
+	_, _ = c.Write([]byte(`{"jsonrpc":"2.0","method":"Player.OnPlay","params":{"data":{"item":{"type":"movie"}},"sender":"xbmc"}}`))
+	for time.Since(sent) < time.Second {
+		mu.Lock()
+		n := len(got)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 || got[0].Metadata.Key != "/library/metadata/10598" {
+		t.Fatalf("notification didn't start the BEQ: %+v", got)
+	}
+	if d := time.Since(sent); d > 500*time.Millisecond {
+		t.Fatalf("too slow after the notification: %v", d)
+	}
+}
+
+// a resume, a replay or the next clip of the same film doesn't search the catalogue again; a refresh forgets
+func TestPlaybackSearchCache(t *testing.T) {
+	ez := newFakeEz(t, []beq.Entry{{ID: "a", Title: "Dune", Year: 2021, Author: "aron7awol", AudioTypes: []string{"Atmos"}, TMDB: "438631"}})
+	bc := ez.client(t)
+	s := Subject{Kind: KindMovie, TMDB: "438631", Title: "Dune", Year: 2021}
+	for i := 0; i < 3; i++ {
+		if e, err := Entries(bc, s); err != nil || len(e) != 1 {
+			t.Fatalf("entries: %v %v", e, err)
+		}
+	}
+	ez.mu.Lock()
+	n := ez.searches
+	ez.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("catalogue searched %d times", n)
+	}
+	forgetSearches()
+	_, _ = Entries(bc, s)
+	ez.mu.Lock()
+	n = ez.searches
+	ez.mu.Unlock()
+	if n != 2 {
+		t.Fatalf("after forgetting: %d searches", n)
 	}
 }

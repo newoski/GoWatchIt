@@ -13,9 +13,10 @@ import (
 // The library's films by TMDB id (or title + year when Plex has no TMDB id), with each file's edition, built from
 // the saved match records. Rebuilt at most once a minute, so a scan sees the files it has already checked.
 type ownedIndex struct {
-	mu    sync.Mutex
-	built time.Time
-	films map[string][]ownedFile
+	mu         sync.Mutex
+	built      time.Time
+	films      map[string][]ownedFile
+	rebuilding bool
 }
 
 type ownedFile struct {
@@ -47,9 +48,19 @@ func ownedEditions(st *beqstore.Store, s Subject) []string {
 	}
 	owned.mu.Lock()
 	defer owned.mu.Unlock()
-	if owned.films == nil || time.Since(owned.built) > time.Minute {
+	switch {
+	case owned.films == nil || (scanning() && time.Since(owned.built) > time.Minute):
 		owned.films = buildOwned(st)
 		owned.built = time.Now()
+	case time.Since(owned.built) > time.Minute && !owned.rebuilding:
+		// playback: use what's built (a film's editions rarely change) and refresh it in the background
+		owned.rebuilding = true
+		go func() {
+			f := buildOwned(st)
+			owned.mu.Lock()
+			owned.films, owned.built, owned.rebuilding = f, time.Now(), false
+			owned.mu.Unlock()
+		}()
 	}
 	var out []string
 	seen := map[string]bool{}

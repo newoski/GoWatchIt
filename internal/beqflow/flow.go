@@ -457,11 +457,30 @@ func searchWord(name string) string {
 	return strings.ToLower(best)
 }
 
-// searchCache holds catalogue searches during a library scan (one search per TV show, not per episode)
+// searchCache holds catalogue searches during a library scan (one search per TV show, not per episode);
+// playCache keeps playback's searches for a while, so a resume, a replay or the next clip of the same film doesn't
+// ask ezBEQ again. Both are cleared when the catalogue is refreshed.
 var (
 	searchMu    sync.Mutex
 	searchCache map[string][]beq.Entry
+	playCache   = map[string]playSearch{}
 )
+
+type playSearch struct {
+	at      time.Time
+	entries []beq.Entry
+}
+
+const (
+	playCacheFor = 30 * time.Minute
+	playCacheMax = 200
+)
+
+func scanning() bool {
+	searchMu.Lock()
+	defer searchMu.Unlock()
+	return searchCache != nil
+}
 
 func search(c *ezbeq.BeqClient, q url.Values) ([]beq.Entry, error) {
 	key := q.Encode()
@@ -471,6 +490,9 @@ func search(c *ezbeq.BeqClient, q url.Values) ([]beq.Entry, error) {
 			searchMu.Unlock()
 			return e, nil
 		}
+	} else if p, ok := playCache[key]; ok && time.Since(p.at) < playCacheFor {
+		searchMu.Unlock()
+		return p.entries, nil
 	}
 	searchMu.Unlock()
 	e, err := c.SearchEntries(q)
@@ -481,9 +503,24 @@ func search(c *ezbeq.BeqClient, q url.Values) ([]beq.Entry, error) {
 	searchMu.Lock()
 	if searchCache != nil {
 		searchCache[key] = e
+	} else {
+		if len(playCache) >= playCacheMax {
+			playCache = map[string]playSearch{}
+		}
+		playCache[key] = playSearch{time.Now(), e}
 	}
 	searchMu.Unlock()
 	return e, nil
+}
+
+// forgetSearches: the catalogue changed (or a decision did): searches are made again
+func forgetSearches() {
+	searchMu.Lock()
+	defer searchMu.Unlock()
+	if searchCache != nil {
+		searchCache = map[string][]beq.Entry{}
+	}
+	playCache = map[string]playSearch{}
 }
 
 // Entries fetches the catalogue entries for the subject
@@ -937,9 +974,10 @@ func apply(ctx context.Context, s Subject, beqClient *ezbeq.BeqClient, ha *homea
 		unload(log, beqClient, req)
 		return err
 	}
-	record(st, v)
 	log.Info("BEQ selection result", slog.String("title", s.Title), slog.String("status", string(v.Status)),
 		slog.String("chosen", v.ChosenText), slog.String("why", v.Why))
+	// the BEQ goes to ezBEQ first; saving the match record waits until after (it isn't needed to load)
+	defer record(st, v)
 
 	switch v.Status {
 	case beq.StatusLoads, beq.StatusOverridden:

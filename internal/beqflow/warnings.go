@@ -150,11 +150,7 @@ func refreshWarnings(ctx context.Context, st *beqstore.Store) error {
 	warnMu.Lock()
 	warnByDig, warnFetched = keep, now
 	warnMu.Unlock()
-	searchMu.Lock()
-	if searchCache != nil {
-		searchCache = map[string][]beq.Entry{}
-	}
-	searchMu.Unlock()
+	forgetSearches()
 	if st != nil {
 		withWarning := map[string][]string{}
 		for dg, ws := range keep {

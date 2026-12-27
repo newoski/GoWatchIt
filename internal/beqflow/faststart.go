@@ -239,21 +239,17 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 	every, idle := fastStartEvery, fastStartIdle
 	t := time.NewTicker(every)
 	defer t.Stop()
+	wake := make(chan struct{}, 1)
+	go listenKodiPlay(ctx, wake)
 	lastFile := ""
 	var quietUntil time.Time // Kodi didn't answer: ask again only after this
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		if time.Now().Before(quietUntil) {
-			continue
-		}
+
+	// check asks Kodi what's playing and starts the BEQ for a new file; true when Kodi reported a file
+	check := func() bool {
 		cfg := config.GetEZBeqConfig()
 		if !cfg.Enabled || !cfg.KodiTrackLookup || !cfg.KodiFastStart {
 			lastFile = ""
-			continue
+			return false
 		}
 		fastMu.Lock()
 		player := lastPlayer
@@ -261,7 +257,7 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 		kc := kodiClient(cfg, player)
 		if kc == nil {
 			quietUntil = time.Now().Add(idle) // no Kodi address yet (blank setting, no webhook seen)
-			continue
+			return false
 		}
 		pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		p, err := kc.NowPlaying(pctx)
@@ -269,12 +265,14 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 		switch {
 		case errors.Is(err, kodi.ErrNothingPlaying):
 			lastFile = ""
-			continue
+			return false
 		case err != nil:
 			quietUntil = time.Now().Add(idle) // Kodi isn't answering: Plex's webhook covers it meanwhile
-			continue
-		case p.File == "" || p.File == lastFile:
-			continue
+			return false
+		case p.File == "":
+			return false
+		case p.File == lastFile:
+			return true
 		}
 		lastFile = p.File
 		ev, ok := fastStartEvent(beqstore.Get(), p.File, kodiHost(kc))
@@ -282,25 +280,93 @@ func RunFastStart(ctx context.Context, enqueue func(models.Event)) {
 			ev, ok = clipEvent(beqstore.Get(), p.File, kodiHost(kc))
 			if !ok {
 				log.Warn("Kodi is playing a clip, but no film in the library matches the \"Title (Year)\" in its name", slog.String("file", p.File))
-				continue
+				return true
 			}
 			log.Info("Kodi is playing a clip: loading its film's BEQ", slog.String("film", ev.Metadata.Title), slog.String("kodi_file", p.File))
 		}
 		if !ok {
 			log.Debug("Kodi started a file GoWatchIt can't match to a Plex item yet; waiting for Plex's webhook", slog.String("file", p.File))
-			continue
+			return true
 		}
 		rk := ratingKeyOfKey(ev.Metadata.Key)
 		playMu.Lock()
 		already := lastPlay != nil && lastPlay.subject.RatingKey == rk && time.Since(lastPlay.at) < 30*time.Second
 		playMu.Unlock()
 		if already || startedFromKodi(rk) {
-			continue // Plex's webhook got there first, or this play was already started
+			return true // Plex's webhook got there first, or this play was already started
 		}
 		markFastStart(rk)
 		log.Info("Kodi started playing: choosing the BEQ now, before Plex's webhook", slog.String("plex_item", rk),
 			slog.String("title", ev.Metadata.Title), slog.String("kodi_file", p.File))
 		enqueue(ev)
+		return true
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+			// Kodi just announced a play: ask right away, and a few more times while its player gets going
+			quietUntil = time.Time{}
+			for i := 0; i < kodiWakeTries; i++ {
+				if check() || ctx.Err() != nil {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(kodiWakeGap):
+				}
+			}
+			continue
+		case <-t.C:
+		}
+		if time.Now().Before(quietUntil) {
+			continue
+		}
+		check()
+	}
+}
+
+var (
+	kodiWakeTries = 15
+	kodiWakeGap   = 100 * time.Millisecond
+	// kodiListenRetry: wait before connecting to Kodi's notification port again (Kodi asleep, port off)
+	kodiListenRetry = 15 * time.Second
+	kodiNotifyPort  = kodi.NotifyPort
+)
+
+// listenKodiPlay keeps a connection to Kodi's notification port (9090) and wakes the fast start the moment Kodi
+// announces a play, instead of waiting for the next once-a-second check. Without it (port off, Kodi asleep) the
+// regular checks carry on as before.
+func listenKodiPlay(ctx context.Context, wake chan<- struct{}) {
+	log := logger.GetLogger()
+	for ctx.Err() == nil {
+		cfg := config.GetEZBeqConfig()
+		fastMu.Lock()
+		player := lastPlayer
+		fastMu.Unlock()
+		if kc := kodiClient(cfg, player); kc != nil && cfg.Enabled && cfg.KodiTrackLookup && cfg.KodiFastStart {
+			began := time.Now()
+			err := kc.ListenForPlay(ctx, kodiNotifyPort, func() {
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
+			})
+			if ctx.Err() != nil {
+				return
+			}
+			if time.Since(began) > 5*time.Second {
+				log.Debug("Kodi's notification connection closed; checking once a second until it's back", slog.Any("error", err))
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(kodiListenRetry):
+		}
 	}
 }
 

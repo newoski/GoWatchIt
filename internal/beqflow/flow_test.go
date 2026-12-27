@@ -55,17 +55,19 @@ func TestMain(m *testing.M) {
 // ---- fakes ----
 
 type fakeEz struct {
-	srv     *httptest.Server
-	mu      sync.Mutex
-	entries []beq.Entry
-	last    string // entry loaded
-	gains   []float64
-	patches int
-	deletes int
+	srv      *httptest.Server
+	mu       sync.Mutex
+	entries  []beq.Entry
+	last     string // entry loaded
+	gains    []float64
+	patches  int
+	deletes  int
+	searches int
 }
 
 func newFakeEz(t *testing.T, entries []beq.Entry) *fakeEz {
 	f := &fakeEz{entries: entries, last: "Empty"}
+	forgetSearches() // each test's catalogue is its own
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -79,6 +81,7 @@ func newFakeEz(t *testing.T, entries []beq.Entry) *fakeEz {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]models.BeqDevices{"master": {Name: "master", Slots: []models.BeqSlots{slot}}})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/1/search":
+			f.searches++
 			q := r.URL.Query()
 			out := []beq.Entry{}
 			for _, e := range f.entries {
