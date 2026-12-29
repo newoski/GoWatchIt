@@ -66,6 +66,7 @@ var (
 	clipTitleYear    = regexp.MustCompile(`^(.*?)[\s._-]*\((\d{4})\)`)
 	clipEdition      = regexp.MustCompile(`(?i)\{edition-([^}]+)\}`)
 	clipNumbering    = regexp.MustCompile(`^\d{1,4}\s*[-.)]\s+`)
+	clipLeadTag      = regexp.MustCompile(`(?i)^(\d{1,4}|\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?\s*hz)$`)
 	clipParenEdition = regexp.MustCompile(`^\s*\(([^()]*[A-Za-z][^()]*)\)`)
 )
 
@@ -90,7 +91,16 @@ func parseClipName(name string) (title string, year int, edition string, ok bool
 			edition = strings.TrimSpace(e[1])
 		}
 	}
-	title = strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(m[1]))
+	title = strings.TrimSpace(m[1])
+	// leading tags before the title: numbering and a band ("07 - 40-50Hz - Midway (2019)")
+	for {
+		parts := strings.SplitN(title, " - ", 2)
+		if len(parts) < 2 || !clipLeadTag.MatchString(strings.TrimSpace(parts[0])) {
+			break
+		}
+		title = strings.TrimSpace(parts[1])
+	}
+	title = strings.TrimSpace(strings.NewReplacer(".", " ", "_", " ").Replace(title))
 	year, _ = strconv.Atoi(m[2])
 	return title, year, edition, title != "" && year > 0
 }
@@ -198,8 +208,14 @@ func clipEvent(st *beqstore.Store, file, host string) (models.Event, bool) {
 	items := files.items
 	files.mu.Unlock()
 	it, ok := pickFilm(items, title, year, edition)
-	if !ok {
-		return models.Event{}, false
+	for t := title; !ok; {
+		// other leading tags ("Reference - Midway (2019)"): try without each, but keep titles with dashes whole first
+		parts := strings.SplitN(t, " - ", 2)
+		if len(parts) < 2 {
+			return models.Event{}, false
+		}
+		t = strings.TrimSpace(parts[1])
+		it, ok = pickFilm(items, t, year, edition)
 	}
 	return models.Event{Action: models.ActionPlay, EventType: models.EventTypePlex, PlayerIP: host, FastStart: true,
 		KodiClip: true, KodiFile: file,

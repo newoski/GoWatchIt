@@ -25,6 +25,10 @@ func TestParseClipName(t *testing.T) {
 		{"14 - Mission Impossible - Fallout (2018) - 1h05m.mkv", "Mission Impossible - Fallout", 2018, "", true},
 		{"Batman v Superman (2016) {edition-Ultimate Edition} - 2h10m.mkv", "Batman v Superman", 2016, "Ultimate Edition", true},
 		{"Batman v Superman Dawn of Justice (2016) (Ultimate Edition) - 2h10m.mkv", "Batman v Superman Dawn of Justice", 2016, "Ultimate Edition", true},
+		{"07 - 40-50Hz - Midway (2019) - 0h10m31s.mkv", "Midway", 2019, "", true},
+		{"01 - 15-20Hz - Dune Part Two (2024) - 0h35m.mkv", "Dune Part Two", 2024, "", true},
+		{"11 - 60-70Hz - The Dark Knight (2008) - 1h0m.mkv", "The Dark Knight", 2008, "", true},
+		{"03 - 31.5Hz - Tenet (2020) - 1h.mkv", "Tenet", 2020, "", true},
 		{"PHM02_28-58s_v1.mkv", "", 0, "", false},
 	}
 	for _, c := range cases {
@@ -114,6 +118,7 @@ func TestPickFilm(t *testing.T) {
 		{"F1 (2025) - 0h40m.mkv", "11"},
 		{"Furiosa (2024) - 1h30m.mkv", "12"},
 		{"Batman v Superman Dawn of Justice (2016) (Ultimate Edition) - 2h10m.mkv", "13"},
+		{"06 - 30-40Hz - Godzilla Minus One (2023) - 1h41m44s.mkv", "16"},
 		{"Godzilla (2014) - 1h40m.mkv", "14"},
 	} {
 		title, year, ed, _ := parseClipName(c.name)
@@ -262,5 +267,22 @@ func TestClipNotesLeavePlexTitlesAlone(t *testing.T) {
 	clipNote(kodi.NotePause)
 	if last, _, _, _ := ez.state(); last != "aron" {
 		t.Fatalf("a Plex title was unloaded by Kodi's note: %s", last)
+	}
+}
+
+// an unknown leading tag: clipEvent drops it and finds the film
+func TestClipEventDropsUnknownLeadingTag(t *testing.T) {
+	st := beqstore.Get()
+	record(st, MatchView{Subject: Subject{TitleKey: "plex:777", RatingKey: "777", Title: "Midway", Year: 2019, Kind: KindMovie,
+		FileName: "Midway (2019) Remux 2160p HDR TrueHD Atmos 7.1.mkv"}, Status: beq.StatusLoads, CheckedAt: time.Now().Unix()})
+	files = fileIndex{}
+	for _, f := range []string{
+		"smb://tower/Movies/_SUBS/_Samples/Band.Reference/07 - 40-50Hz - Midway (2019) - 0h10m31s.mkv",
+		"smb://tower/Movies/_SUBS/x/Reference - Midway (2019) - 0h10m.mkv",
+	} {
+		ev, ok := clipEvent(st, f, "kodi")
+		if !ok || ev.Metadata.Key != "/library/metadata/777" {
+			t.Errorf("%s: %v %+v", f, ok, ev.Metadata)
+		}
 	}
 }
